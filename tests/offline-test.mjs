@@ -144,6 +144,8 @@ await page.click('#tab-map');
 await page.waitForSelector('svg.map .mk');
 const basePaths = await page.$$eval('svg.map path', els => els.length);
 const lakes = await page.$$eval('svg.map path.bm-water', els => els.length);
+const fac = await page.evaluate(() => [document.querySelectorAll('svg.map .poi-wc').length, document.querySelectorAll('svg.map .poi-med').length]);
+check('offline: toilets + first aid shown on map', fac[0] >= 5 && fac[1] >= 1, `${fac[0]} WC, ${fac[1]} first aid`);
 check('offline: map + basemap (official map redraw) render', basePaths > 10 && lakes > 0 && await page.locator('.attrib', { hasText: '官方地图' }).count() > 0, `${basePaths} paths, ${lakes} lakes`);
 const tgt = await page.evaluate(skip => {
   const tabs = document.querySelector('#tabs').getBoundingClientRect().top;

@@ -3,7 +3,7 @@
 //
 // trace.json holds a simplified redraw of the official Wonderfruit 2026 festival
 // map (land outline, lakes, woods, roads/parking, main walkways, camping zones,
-// gates/areas), in pixel coordinates of the official map scaled to 1600 px wide.
+// gates/areas, toilets and first-aid points), in pixel coordinates of the official map scaled to 1600 px wide.
 // The redraw is produced by scripts/sitemap/trace.py (dev-only, OpenCV) plus hand
 // tracing; this script only georeferences it:
 //
@@ -88,6 +88,8 @@ function main() {
   for (const z of tr.zones) features.push({ k: z.k, area: 1, en: z.en, zh: z.zh, c: ring(z.c) });
   for (const p of tr.paths) features.push({ k: p.k, c: ring(p.c) });
   const labels = tr.labels.map(l => ({ k: l.k, en: l.en, zh: l.zh, at: warp(...l.at) }));
+  // Facilities found on the official map (scripts/sitemap/icons.py): toilets, first aid.
+  const pois = (tr.pois || []).map(p => ({ k: p.k, at: warp(...p.at) }));
 
   const all = features.flatMap(f => f.c);
   const lats = all.map(p => p[0]), lons = all.map(p => p[1]);
@@ -100,13 +102,13 @@ function main() {
       fit: { controls: C.length, rmsAffineM: +rms.toFixed(1), rmsWarpedM: +after.toFixed(1) },
       builtAt: new Date().toISOString(),
     },
-    features, labels,
+    features, labels, pois,
   };
   if (features.length < 10 || !t.land.length) throw new Error('too few features');
   const json = JSON.stringify(out);
   fs.writeFileSync(OUT + '.tmp', json);
   fs.renameSync(OUT + '.tmp', OUT);
-  log(`wrote ${path.relative(ROOT, OUT)}: ${features.length} features, ${labels.length} labels, ${(json.length / 1024).toFixed(1)} KB`);
+  log(`wrote ${path.relative(ROOT, OUT)}: ${features.length} features, ${labels.length} labels, ${pois.length} facilities, ${(json.length / 1024).toFixed(1)} KB`);
 }
 
 // Solve N·X = B for 3×3 N and 3×2 B (Gauss–Jordan with partial pivoting).

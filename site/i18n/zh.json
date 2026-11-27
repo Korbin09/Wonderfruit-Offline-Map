@@ -118,6 +118,8 @@
   "legendOpen": "仅开放",
   "legendIdle": "空闲",
   "legendStop": "我的下一站",
+  "legendWc": "厕所",
+  "legendMed": "医疗点",
   "clash": "撞场 {n}′",
   "maybeClash": "可能撞场",
   "clashWith": "与 {name} 重叠 {n} 分钟",

@@ -176,6 +176,14 @@ function buildSvg() {
     place(f.k, f.en, f.zh, xs.reduce((a, b) => a + b) / xs.length, ys.reduce((a, b) => a + b) / ys.length);
   }
   for (const l of mapState.base?.labels || []) place(l.k, l.en, l.zh, ...l.at);
+  // Toilets / first aid from the official map: small fixed-size symbols, not tappable.
+  const pois = sv('g', { class: 'pois' });
+  for (const p of mapState.base?.pois || []) {
+    const [x, y] = P(...p.at);
+    pois.append(p.k === 'med'
+      ? sv('g', { class: 'poi poi-med', 'data-x': x, 'data-y': y }, sv('circle', { r: 7 }), sv('path', { d: 'M-1.6-4.5h3.2v2.9h2.9v3.2h-2.9v2.9h-3.2v-2.9h-2.9v-3.2h2.9z' }))
+      : sv('g', { class: 'poi poi-wc', 'data-x': x, 'data-y': y }, sv('circle', { r: 7 }), sv('text', { y: 2.4 }, 'WC')));
+  }
   const tier = venueTiers();
   const polys = sv('g', { class: 'vpolys' });
   const marks = sv('g', { class: 'marks' });
@@ -194,7 +202,7 @@ function buildSvg() {
   }
   // Main stages draw on top of minor ones.
   [...marks.children].sort((a, b) => b.dataset.t - a.dataset.t).forEach(m => marks.append(m));
-  svg.append(g, polys, names, routeLine, marks);
+  svg.append(g, polys, names, pois, routeLine, marks);
   attachPanZoom(svg);
   return svg;
 }
@@ -220,7 +228,7 @@ function applyView() {
   const hgt = v.w * r.height / r.width;
   svg.setAttribute('viewBox', `${v.cx - v.w / 2} ${v.cy - hgt / 2} ${v.w} ${hgt}`);
   const k = v.w / r.width; // metres per CSS px: markers keep a constant on-screen size
-  for (const m of svg.querySelectorAll('.mk, .pl')) m.setAttribute('transform', `translate(${m.dataset.x},${m.dataset.y}) scale(${k})`);
+  for (const m of svg.querySelectorAll('.mk, .pl, .poi')) m.setAttribute('transform', `translate(${m.dataset.x},${m.dataset.y}) scale(${k})`);
   svg.dataset.z = v.w < 260 ? '3' : v.w < 520 ? '2' : v.w < 1100 ? '1' : '0';
   declutter(svg, v, r, k);
 }
@@ -487,7 +495,9 @@ function legend() {
       h('span', null, h('i', { class: 'lg live' }), T('legendLive')),
       h('span', null, h('i', { class: 'lg open' }), T('legendOpen')),
       h('span', null, h('i', { class: 'lg idle' }), T('legendIdle')),
-      mapState.mine && h('span', null, h('i', { class: 'lg stop' }), T('legendStop')));
+      mapState.mine && h('span', null, h('i', { class: 'lg stop' }), T('legendStop')),
+      mapState.base?.pois?.length && h('span', null, h('i', { class: 'lg wc' }, 'WC'), T('legendWc')),
+      mapState.base?.pois?.length && h('span', null, h('i', { class: 'lg med' }), T('legendMed')));
 }
 
 // ---------- clash comparison ----------

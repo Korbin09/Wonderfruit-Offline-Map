@@ -304,12 +304,19 @@ svg.map[data-z="1"] .pl-area, svg.map[data-z="0"] .pl { display: none; }
 .mk.t3 .dot { r: 3.5px; }
 .mk.t1 .lbl, svg.map[data-z="2"] .mk.t2 .lbl, svg.map[data-z="3"] .lbl, svg.map[data-z="2"] .mk.live .lbl, .mk.sel .lbl, .mk.stop .lbl { display: block; }
 svg.map[data-z="1"] .mk.t1 .lbl, svg.map[data-z="0"] .mk.t1 .lbl { font-size: 11px; }
-svg.map .mk .lbl.hid { display: none; }
+svg.map .mk .lbl.hid { display: none !important; }
+.poi { pointer-events: none; }
+.poi-wc circle { fill: #2c4b8e; stroke: #fff; stroke-width: 1.2; }
+.poi-wc text { font-size: 6.5px; font-weight: 700; fill: #fff; text-anchor: middle; letter-spacing: -.02em; }
+.poi-med circle { fill: #fff; stroke: #d0343a; stroke-width: 1.4; }
+.poi-med path { fill: #d0343a; }
+svg.map[data-z="0"] .poi-wc { display: none; }
+svg.map.mine .poi { opacity: .45; }
 svg.map.mine .mk:not(.stop):not(.sel) { opacity: .3; }
 
 .zoom { position: absolute; right: .5rem; top: .5rem; display: flex; flex-direction: column; gap: .3rem; }
 .zoom button { width: 2.2rem; height: 2.2rem; border-radius: .6rem; border: 1px solid var(--line); background: var(--card); font-size: 1.1rem; cursor: pointer; }
-.attrib { position: absolute; right: 0; bottom: 0; font-size: .65rem; background: color-mix(in srgb, var(--card) 85%, transparent); padding: .05rem .4rem; border-top-left-radius: .4rem; }
+.attrib { position: absolute; left: 0; top: 0; font-size: .65rem; background: color-mix(in srgb, var(--card) 85%, transparent); padding: .05rem .4rem; border-bottom-right-radius: .4rem; }
 .attrib a { color: var(--muted); text-decoration: none; }
 .legend { position: absolute; left: .4rem; bottom: .3rem; display: flex; flex-wrap: wrap; gap: .1rem .6rem; font-size: .68rem; color: var(--muted);
   background: color-mix(in srgb, var(--card) 85%, transparent); border-radius: .5rem; padding: .1rem .4rem; max-width: 70%; }
@@ -360,3 +367,7 @@ svg.map.mine .mk:not(.stop):not(.sel) { opacity: .3; }
 .ccol .where { font-size: .8rem; color: var(--muted); }
 .ccol .bio { padding: .1rem .6rem .2rem; font-size: .86rem; }
 .ccol .bio h3 { font-size: .8rem; }
+.lg.wc { width: auto; height: auto; padding: 0 .18rem; border-radius: .4rem; background: #2c4b8e; border-color: #2c4b8e; color: #fff;
+  font-size: .5rem; font-weight: 700; font-style: normal; line-height: .72rem; vertical-align: 0; }
+.lg.med { width: .75rem; height: .75rem; border-color: #d0343a; vertical-align: -2px;
+  background: linear-gradient(#d0343a, #d0343a) center / 62% 24% no-repeat, linear-gradient(#d0343a, #d0343a) center / 24% 62% no-repeat, #fff; }

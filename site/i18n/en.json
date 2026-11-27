@@ -118,6 +118,8 @@
   "legendOpen": "Open only",
   "legendIdle": "Idle",
   "legendStop": "My next stop",
+  "legendWc": "Toilets",
+  "legendMed": "First aid",
   "clash": "Clash {n}′",
   "maybeClash": "May clash",
   "clashWith": "Overlaps {name} by {n} min",
