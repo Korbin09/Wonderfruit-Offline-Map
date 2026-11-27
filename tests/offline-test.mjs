@@ -22,11 +22,14 @@ const { chromium } = require('playwright');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 8765, BASE = 'Wonderfruit-Offline-Map';
-const URL_ = `http://127.0.0.1:${PORT}/${BASE}/`;
+// SITE_URL=https://… runs against a deployed site (offline = browser offline mode only).
+const SITE_URL = process.env.SITE_URL;
+const URL_ = SITE_URL || `http://127.0.0.1:${PORT}/${BASE}/`;
 const OUT = process.env.SHOT_DIR || path.join(os.tmpdir(), 'wf-offline-test');
 fs.mkdirSync(OUT, { recursive: true });
 
-const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'site/data/schedule.json'), 'utf8'));
+const data = SITE_URL ? await (await fetch(new URL('data/schedule.json', SITE_URL))).json()
+  : JSON.parse(fs.readFileSync(path.join(ROOT, 'site/data/schedule.json'), 'utf8'));
 const A = data.artists;
 // An after-midnight set (start before 06:00, festival day = previous date) with a bio.
 const late = data.sessions.find(s => s.kind === 'set' && s.start.slice(0, 10) !== s.day && A[s.a].bio.length);
@@ -53,7 +56,7 @@ const launch = () => chromium.launchPersistentContext(profile, {
   locale: 'zh-CN', serviceWorkers: 'allow',
 });
 
-const server = await startServer();
+const server = SITE_URL ? null : await startServer();
 let ctx = await launch();
 let page = ctx.pages()[0] || await ctx.newPage();
 
@@ -74,7 +77,7 @@ await page.screenshot({ path: path.join(OUT, '1-online.png') });
 await ctx.close();
 
 // ---- Phase 2: server gone + browser offline, reopen ----
-server.kill();
+server?.kill();
 await new Promise(r => setTimeout(r, 500));
 ctx = await launch();
 await ctx.setOffline(true);

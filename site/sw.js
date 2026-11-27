@@ -2,13 +2,15 @@
 // Service worker: makes the whole guide (shell, full schedule incl. all bios,
 // both language packs) available offline.
 // Bump VERSION whenever a shell file (html/css/js/icons/i18n) changes.
-const VERSION = 'v2';
+// Note: Cloudflare Pages 308-redirects /index.html -> /, so we cache './' only,
+// and never store a redirected response (browsers reject those for navigations).
+const VERSION = 'v3';
 const CACHE = 'wf-guide-' + VERSION;
 const IMG_CACHE = 'wf-img';
 const IMG_MAX = 250;
 const DATA = 'data/schedule.json';
 const ASSETS = [
-  './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
+  './', 'style.css', 'app.js', 'manifest.webmanifest',
   'i18n/zh.json', 'i18n/en.json', DATA,
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
@@ -22,9 +24,9 @@ async function downloadAll() {
   const got = await Promise.all(ASSETS.map(async p => {
     const r = await fetch(abs(p), { cache: 'reload' });
     if (!r.ok) throw new Error(`${p}: HTTP ${r.status}`);
-    const buf = await r.clone().arrayBuffer();
+    const buf = await r.arrayBuffer();
     bytes += buf.byteLength;
-    return [p, r];
+    return [p, new Response(buf, { status: 200, headers: r.headers })];
   }));
   await Promise.all(got.map(([p, r]) => cache.put(abs(p), r)));
   return bytes;
@@ -69,7 +71,7 @@ async function staleWhileRevalidate(req, isData) {
   const key = new URL(req.url); key.search = '';
   const cached = await cache.match(key.href);
   const update = fetch(req, { cache: 'no-cache' }).then(async res => {
-    if (!res.ok) return res;
+    if (!res.ok || res.redirected) return res;
     if (isData && cached) {
       try {
         const [a, b] = await Promise.all([cached.clone().json(), res.clone().json()]);
@@ -107,7 +109,7 @@ self.addEventListener('fetch', e => {
   if (url.origin === self.location.origin) {
     const rel = url.href.slice(self.registration.scope.length).split('?')[0];
     if (req.mode === 'navigate') {
-      e.respondWith(caches.open(CACHE).then(c => c.match(abs('index.html'))).then(r => r || fetch(req)));
+      e.respondWith(caches.open(CACHE).then(c => c.match(abs('./'))).then(r => r || fetch(req)));
     } else if (rel === DATA || rel.startsWith('i18n/')) {
       e.respondWith(staleWhileRevalidate(req, rel === DATA));
     } else {
