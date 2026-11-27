@@ -83,3 +83,50 @@
   1. 用户在 iPhone 上删除旧桌面图标后重新添加，确认灵动岛、时间轴、简介和离线下载都正常。
   2. 如需新简介自动翻译：在 GitHub 仓库 Settings → Secrets 添加 `ANTHROPIC_API_KEY`。
   3. 根据真机反馈调整卡片密度或字号；12/1–12/3 继续关注定时抓取。
+
+## 2026-11-28 · 第 5 轮：地图 ⇄ 日程互跳、现在/30 分钟后、我的下一站与撞场对比
+
+- **决定**
+  - 舞台坐标直接用官网 Storyblok 的 `related_venue.content.venue[0]`（中心点 63/63，多边形 30 个），随 `fetch-schedule.mjs` 一起抓取，存进 `venues[vid]`（`lat/lon/poly`, `geo:"official"`）。日程与地图共用原有的 venue id 作为 `venueId`。官方缺坐标时才读 `scripts/venue-geo-manual.json`（目前为空 `{}`），未核实位置不填。
+  - 底图：不用瓦片（瓦片缓存有许可和体积问题），用 Overpass 取 OSM 矢量摘录（道路、水体、林地、球场），简化后约 13 KB，存 `site/data/basemap.json`，SVG 绘制；ODbL，地图右下角署名“© OpenStreetMap 贡献者”。
+  - 时间模型（`site/map.js`）
+    - 统一用 `+07:00` ISO 解析出的绝对毫秒数，节日日以 06:00 为界。
+    - 未公布结束时间：按同舞台下一场开始时间推算，最多 3 小时，显示“结束时间未公布”。
+    - 空档显示“空档 · 下一场 N 后”；活动开始前显示“尚未开始”，当天场次全部结束后显示“今日已结束”。
+    - “选时间”中 06:00 前的时刻算作次日凌晨。
+  - 收藏仍按艺人存储。“我的下一站”取结束时间晚于所选时刻的收藏场次，最多 5 站，在地图上编号并连线。撞场只在不同艺人的演出（不含开放时段）之间计算，显示实际重叠分钟。“并排看简介”页可切换中文/英文。
+  - 新增底部“日程 / 地图”标签；路由：`#map`、`#map/<venueId>`、`#cmp/<a>/<b>`。
+- **修改**
+  - 新增：`site/map.js`、`site/data/basemap.json`、`scripts/build-basemap.mjs`、`scripts/venue-geo-manual.json`、`tests/map-test.mjs`。
+  - 修改：
+    - `scripts/fetch-schedule.mjs`（坐标）、`site/data/schedule.json`；
+    - `site/app.js`：舞台名按钮、撞场标签、路由、标签栏，`h()` 深度展开；
+    - `site/index.html`、`site/style.css`、`site/i18n/*.json`；
+    - `site/sw.js`：v5，缓存 map.js 和 basemap；
+    - `tests/offline-test.mjs`：加入地图检查；
+    - README、CLAUDE.md。
+  - 提交 754c173。
+- **验证（实测）**
+  - `tests/map-test.mjs` 本地 **22/22 通过**（假时钟，Playwright + Chrome，390×844 触屏）。覆盖：
+    - 日程点舞台名后地图居中并高亮；
+    - 23:50 面板显示当前艺人、剩余时间、下一场和简介；
+    - “30 分钟后”切到 00:20（Taste of Wonder：lomoroom 22:00–00:00 → INGING 00:00），带“午夜后”标记；选时间；
+    - 地图 → 日程按钮，舞台摘要链接回地图；
+    - 直接点地图标记；空档文案；注入的未公布结束时间；
+    - 撞场：JAV/ × Krit Su，显示“撞场 60′”；下一站编号；并排对比的重叠分钟和中英切换；
+    - 已结束的收藏从下一站移除；无页面报错。
+  - `tests/offline-test.mjs` 本地和线上（https://wonderfruit-offline-map.pages.dev/ ，v5）均 **15/15 通过**：下载 2.6 MB → 关闭 → 停服务器并断网 → 重开。新增三项均通过：
+    - 地图和 OSM 底图正常渲染；
+    - 点开此前从未打开的舞台 Moonlight Lounge，显示名称和下一场；
+    - 断网时重新载入 `#map/<另一舞台>`（FiELDWORK），面板正常显示。
+  - 截图人工检查：地图、00:20、下一站、撞场对比。发现长舞台名会把状态标签挤到第二行，已改为单行布局（之后 22/22 复测通过，没有再截图确认）。
+- **未验证**
+  - iOS/Android 真机上的触控、双指缩放和桌面 PWA。
+  - 舞台位置是否与现场一致（官方地图数据，未实地核实）。
+  - 底部标签栏附近的标记在真机上是否会被触控纠偏“吸”到标签上（Chrome 测试中会，测试已避开该区域）。
+  - Overpass 实时查询：本轮返回 504，底图用的是同一查询稍早保存的结果。
+  - 暗色模式下的地图配色。
+- **下一步**
+  1. 真机打开线上站，测地图拖动/缩放、点舞台、下一站，确认标签栏附近的舞台好点；必要时给地图底部留出余量。
+  2. 现场如发现位置偏差，在 `scripts/venue-geo-manual.json` 中补充（目前只对官方缺失的舞台生效；如需覆盖官方坐标，要改 `applyManualGeo`）。
+  3. 节日期间（12/3–12/7）留意定时抓取；可以偶尔重跑 `node scripts/build-basemap.mjs` 更新底图。
