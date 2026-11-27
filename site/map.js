@@ -19,7 +19,6 @@ const mapState = {
   sel: '',                // selected venue id
   view: null,             // { cx, cy, w } in local metres
   svg: null, base: null, clashes: null, proj: null, fly: false,
-  cmpLang: null,
 };
 
 // ---------- time ----------
@@ -135,7 +134,16 @@ function projection() {
   const xs = vs.map(v => P(v.lat, v.lon));
   const fit = xs.length ? { x0: Math.min(...xs.map(p => p[0])), x1: Math.max(...xs.map(p => p[0])), y0: Math.min(...xs.map(p => p[1])), y1: Math.max(...xs.map(p => p[1])) }
     : { x0: -300, x1: 300, y0: -300, y1: 300 };
-  return (mapState.proj = { P, fit });
+  // Pan limits: the whole drawn site (basemap bbox), never less than the stages.
+  const bb = mapState.base?.meta?.bbox;
+  const lim = { ...fit };
+  if (bb) {
+    const [a, b] = [P(bb[0], bb[1]), P(bb[2], bb[3])];
+    lim.x0 = Math.min(lim.x0, a[0]); lim.x1 = Math.max(lim.x1, b[0]);
+    lim.y0 = Math.min(lim.y0, b[1]); lim.y1 = Math.max(lim.y1, a[1]);
+  }
+  lim.wMax = Math.max(lim.x1 - lim.x0, lim.y1 - lim.y0) + 200;
+  return (mapState.proj = { P, fit, lim });
 }
 const pathD = (pts, close) => pts.map(([la, lo], i) => (i ? 'L' : 'M') + projection().P(la, lo).join(',')).join('') + (close ? 'Z' : '');
 function sv(tag, attrs, ...kids) {
@@ -145,12 +153,30 @@ function sv(tag, attrs, ...kids) {
   return el;
 }
 
+// Short map label: drop sponsor / artist credits and Thai duplicates.
+const shortName = n => n.replace(/\s+(presented with|with|by)\s.*$/i, '').replace(/\s+[\u0E00-\u0E7F].*$/, '').replace(/^Wonderness\s+(?=\S)/, '');
+// Marker tier: 1 = main stage (label always), 2 = programmed venue (label when zoomed), 3 = minor (small dot).
+function venueTiers() {
+  const sets = {}, all = {};
+  for (const s of state.data.sessions) if (s.v) { all[s.v] = (all[s.v] || 0) + 1; if (s.kind === 'set') sets[s.v] = (sets[s.v] || 0) + 1; }
+  return id => (sets[id] || 0) >= 11 ? 1 : (sets[id] || 0) >= 4 || (all[id] || 0) >= 20 ? 2 : 3;
+}
+
 function buildSvg() {
   const { P } = projection();
   const bm = mapState.base?.features || [];
   const svg = sv('svg', { class: 'map', role: 'img', 'aria-label': T('tabMap') });
   const g = sv('g', { class: 'bm' });
   for (const f of bm) g.append(sv('path', { class: 'bm-' + f.k + (f.area ? ' area' : ''), d: pathD(f.c, f.area), 'vector-effect': 'non-scaling-stroke' }));
+  // Place names from the official map (camps, gates, parking): constant on-screen size like markers.
+  const names = sv('g', { class: 'bmnames' });
+  const place = (k, en, zh, la, lo) => { const [x, y] = P(la, lo); names.append(sv('text', { class: 'pl pl-' + k, 'data-x': x, 'data-y': y, 'data-en': en, 'data-zh': zh })); };
+  for (const f of bm) if (f.en) {
+    const xs = f.c.map(p => p[0]), ys = f.c.map(p => p[1]);
+    place(f.k, f.en, f.zh, xs.reduce((a, b) => a + b) / xs.length, ys.reduce((a, b) => a + b) / ys.length);
+  }
+  for (const l of mapState.base?.labels || []) place(l.k, l.en, l.zh, ...l.at);
+  const tier = venueTiers();
   const polys = sv('g', { class: 'vpolys' });
   const marks = sv('g', { class: 'marks' });
   const routeLine = sv('polyline', { class: 'route', 'vector-effect': 'non-scaling-stroke' });
@@ -158,14 +184,17 @@ function buildSvg() {
     if (!v.geo) continue;
     if (v.poly) polys.append(sv('path', { class: 'vp', 'data-v': id, d: pathD(v.poly, true), 'vector-effect': 'non-scaling-stroke' }));
     const [x, y] = P(v.lat, v.lon);
-    marks.append(sv('g', { class: 'mk', 'data-v': id, 'data-x': x, 'data-y': y },
+    const nm = shortName(v.name) || v.name;
+    marks.append(sv('g', { class: 'mk t' + tier(id), 'data-t': tier(id), 'data-v': id, 'data-x': x, 'data-y': y },
       sv('circle', { class: 'hit', r: 16 }),
       sv('circle', { class: 'ring', r: 12 }),
       sv('circle', { class: 'dot', r: 5 }),
       sv('text', { class: 'num', y: 4 }),
-      sv('text', { class: 'lbl', x: 13, y: 4 }, v.name.length > 22 ? v.name.slice(0, 21) + '…' : v.name)));
+      sv('text', { class: 'lbl', x: 10, y: 4 }, nm.length > 22 ? nm.slice(0, 21) + '…' : nm)));
   }
-  svg.append(g, polys, routeLine, marks);
+  // Main stages draw on top of minor ones.
+  [...marks.children].sort((a, b) => b.dataset.t - a.dataset.t).forEach(m => marks.append(m));
+  svg.append(g, polys, names, routeLine, marks);
   attachPanZoom(svg);
   return svg;
 }
@@ -176,10 +205,10 @@ function fitView() {
   return { cx: (fit.x0 + fit.x1) / 2, cy: (fit.y0 + fit.y1) / 2, w: Math.max(fit.x1 - fit.x0, fit.y1 - fit.y0) + 120 };
 }
 function clampView(v) {
-  const { fit } = projection();
-  v.w = Math.min(1600, Math.max(70, v.w));
-  v.cx = Math.min(fit.x1 + 400, Math.max(fit.x0 - 400, v.cx));
-  v.cy = Math.min(fit.y1 + 400, Math.max(fit.y0 - 400, v.cy));
+  const { lim } = projection();
+  v.w = Math.min(lim.wMax, Math.max(70, v.w));
+  v.cx = Math.min(lim.x1 + 100, Math.max(lim.x0 - 100, v.cx));
+  v.cy = Math.min(lim.y1 + 100, Math.max(lim.y0 - 100, v.cy));
   return v;
 }
 function applyView() {
@@ -191,8 +220,29 @@ function applyView() {
   const hgt = v.w * r.height / r.width;
   svg.setAttribute('viewBox', `${v.cx - v.w / 2} ${v.cy - hgt / 2} ${v.w} ${hgt}`);
   const k = v.w / r.width; // metres per CSS px: markers keep a constant on-screen size
-  for (const m of svg.querySelectorAll('.mk')) m.setAttribute('transform', `translate(${m.dataset.x},${m.dataset.y}) scale(${k})`);
-  svg.dataset.z = v.w < 260 ? '3' : v.w < 520 ? '2' : '1';
+  for (const m of svg.querySelectorAll('.mk, .pl')) m.setAttribute('transform', `translate(${m.dataset.x},${m.dataset.y}) scale(${k})`);
+  svg.dataset.z = v.w < 260 ? '3' : v.w < 520 ? '2' : v.w < 1100 ? '1' : '0';
+  declutter(svg, v, r, k);
+}
+// Hide stage labels that would overlap a more important one (approximate boxes, no layout reads).
+function declutter(svg, v, r, k) {
+  const z = +svg.dataset.z, x0 = v.cx - v.w / 2, y0 = v.cy - v.w * r.height / r.width / 2;
+  const fs = z <= 1 ? 11 : 12, cands = [];
+  for (const m of svg.querySelectorAll('.mk')) {
+    const c = m.classList, t = +m.dataset.t;
+    const pri = c.contains('sel') || c.contains('stop') ? 0 : c.contains('live') && z >= 2 ? 1 : t === 1 ? 2 : t === 2 && z >= 2 ? 3 : z >= 3 ? 4 : -1;
+    const lbl = m.querySelector('.lbl');
+    lbl.classList.remove('hid');
+    if (pri < 0) continue;
+    const sx = (m.dataset.x - x0) / k, sy = (m.dataset.y - y0) / k;
+    cands.push({ lbl, pri, b: [sx + 8, sy - fs * .8, sx + 10 + lbl.textContent.length * fs * .56, sy + fs * .45] });
+  }
+  cands.sort((a, b) => a.pri - b.pri);
+  const placed = [];
+  for (const c of cands) {
+    if (c.pri > 0 && placed.some(p => c.b[0] < p[2] && p[0] < c.b[2] && c.b[1] < p[3] && p[1] < c.b[3])) c.lbl.classList.add('hid');
+    else placed.push(c.b);
+  }
 }
 function centreOn(vid) {
   const v = state.data.venues[vid];
@@ -203,7 +253,7 @@ function centreOn(vid) {
 }
 function zoomBy(f, ax, ay) { // ax/ay: anchor in metres (default: centre)
   const v = mapState.view;
-  const nw = Math.min(1600, Math.max(70, v.w * f)), s = nw / v.w;
+  const nw = Math.min(projection().lim.wMax, Math.max(70, v.w * f)), s = nw / v.w;
   if (ax != null) { v.cx = ax + (v.cx - ax) * s; v.cy = ay + (v.cy - ay) * s; }
   v.w = nw; applyView();
 }
@@ -237,7 +287,7 @@ function attachPanZoom(svg) {
       const m0 = [(a1[0] + b1[0]) / 2 - r.left - r.width / 2, (a1[1] + b1[1]) / 2 - r.top - r.height / 2];
       const m1 = [(a2[0] + b2[0]) / 2 - r.left - r.width / 2, (a2[1] + b2[1]) / 2 - r.top - r.height / 2];
       const anchor = [b.cx + m0[0] * k0, b.cy + m0[1] * k0];
-      const w = Math.min(1600, Math.max(70, b.w * d0 / d1)), k1 = w / r.width;
+      const w = Math.min(projection().lim.wMax, Math.max(70, b.w * d0 / d1)), k1 = w / r.width;
       mapState.view = { w, cx: anchor[0] - m1[0] * k1, cy: anchor[1] - m1[1] * k1 };
     }
     schedule();
@@ -271,6 +321,7 @@ function selectVenue(vid, centre) {
 async function loadBasemap() {
   if (mapState.base) return;
   try { mapState.base = await getJSON('data/basemap.json'); } catch { mapState.base = { features: [] }; }
+  mapState.proj = null; // pan limits depend on the basemap extent
 }
 
 function timeControls(t) {
@@ -330,8 +381,7 @@ function venuePanel(vid, t) {
   }
   const bioOf = st.now.find(s => s.kind !== 'hours') || st.next || st.now[0];
   const a = bioOf && state.data.artists[bioOf.a];
-  const order = state.lang === 'zh' ? ['zh', 'en'] : ['en', 'zh'];
-  const bios = a ? order.map(l => bioBlock(l, a, bioOf.a)).filter(Boolean) : [];
+  const bios = a && bioView(a, bioOf.a);
   const fd = festDayOf(t);
   return h('section', { class: 'vpanel', id: 'vpanel', 'data-v': vid },
     h('div', { class: 'vhead' },
@@ -341,7 +391,7 @@ function venuePanel(vid, t) {
     st.now.length ? [h('h3', null, T('nowPlaying')), st.now.map(s => sessRow(s, t, { clash: true }))]
       : h('p', { class: 'small muted' }, T('nothingHere')),
     st.next && [h('h3', null, T('nextUp')), sessRow(st.next, t, { clash: true })],
-    bios.length ? h('details', { class: 'vbio' }, h('summary', null, T('bioOf', { name: a.name })), bios) : null,
+    bios ? h('details', { class: 'vbio' }, h('summary', null, T('bioOf', { name: a.name })), bios) : null,
     h('div', { class: 'links' },
       h('button', { type: 'button', class: 'linkbtn', onclick: () => {
         state.venue = vid;
@@ -386,11 +436,12 @@ function updateMarks(t, stops) {
   for (const m of svg.querySelectorAll('.mk')) {
     const id = m.dataset.v, st = venueAt(id, t).status;
     const n = stopN.get(id);
-    m.setAttribute('class', `mk ${st}${id === mapState.sel ? ' sel' : ''}${n ? ' stop' : ''}`);
+    m.setAttribute('class', `mk t${m.dataset.t} ${st}${id === mapState.sel ? ' sel' : ''}${n ? ' stop' : ''}`);
     m.querySelector('.num').textContent = n || '';
   }
   for (const p of svg.querySelectorAll('.vp')) p.classList.toggle('sel', p.dataset.v === mapState.sel);
   svg.classList.toggle('mine', mapState.mine);
+  for (const p of svg.querySelectorAll('.pl')) p.textContent = p.dataset[state.lang === 'zh' ? 'zh' : 'en'];
   const { P } = projection();
   const pts = stops.map(x => state.data.venues[x.v]).filter(v => v.geo).map(v => P(v.lat, v.lon).join(','));
   svg.querySelector('.route').setAttribute('points', mapState.mine && pts.length > 1 ? pts.join(' ') : '');
@@ -428,7 +479,7 @@ function mapBox() {
       h('button', { type: 'button', 'aria-label': T('zoomIn'), onclick: () => zoomBy(1 / 1.6) }, '+'),
       h('button', { type: 'button', 'aria-label': T('zoomOut'), onclick: () => zoomBy(1.6) }, '−'),
       h('button', { type: 'button', 'aria-label': T('resetView'), onclick: () => { mapState.view = fitView(); applyView(); } }, '⤢')),
-    h('div', { class: 'attrib' }, h('a', { href: 'https://www.openstreetmap.org/copyright', rel: 'noopener', target: '_blank' }, T('osm'))),
+    h('div', { class: 'attrib' }, h('a', { href: 'https://wonderfruit.co/2026/map', rel: 'noopener', target: '_blank' }, T('mapSrc'))),
     h('div', { class: 'legend' }));
 }
 function legend() {
@@ -451,14 +502,12 @@ function renderCompare(aId, bId) {
     const min = Math.round((Math.min(x._e, y._e) - Math.max(x._s, y._s)) / MIN);
     if (min > 0 && (!best || min > best.min)) best = { x, y, min, maybe: x._u || y._u };
   }
-  const lang = mapState.cmpLang || state.lang;
-  const other = lang === 'zh' ? 'en' : 'zh';
   const col = (id, a, s) => h('div', { class: 'ccol' },
     h('div', { class: 'chead' }, avatar(id, 'av lg'), starBtn(id)),
     h('a', { class: 'cname', href: '#a/' + id }, a.name),
     s && h('div', { class: 'when' }, `${dayLabel(s.day, true)} ${hm(s.start)}–${s._u ? '?' : hm(s.end)}`),
     s?.v && h('button', { class: 'where', type: 'button', onclick: () => { mapState.sel = s.v; mapState.fly = true; go('#map/' + s.v); } }, '⌖ ', state.data.venues[s.v].name),
-    bioBlock(lang, a, id) || bioBlock(other, a, id) || h('p', { class: 'muted small' }, T('noBio')));
+    bioView(a, id) || h('p', { class: 'muted small' }, T('noBio')));
   const lo = best && Math.max(best.x._s, best.y._s), hi = best && Math.min(best.x._e, best.y._e);
   view.replaceChildren(h('article', { class: 'detail cmp' },
     h('button', { class: 'back', type: 'button', onclick: () => history.length > 1 ? history.back() : go('') }, T('back')),
@@ -466,7 +515,5 @@ function renderCompare(aId, bId) {
     best ? h('p', { class: 'overlap' }, best.maybe ? T('maybeClash') : T('overlapMin', { n: best.min }),
       h('span', { class: 'muted' }, ` · ${dayLabel(festDayOf(lo), true)} ${clock(lo)}–${clock(hi)}`))
       : h('p', { class: 'muted' }, T('noOverlap')),
-    h('div', { class: 'seg small' }, ['zh', 'en'].map(l => h('button', { type: 'button', 'aria-pressed': String(l === lang),
-      onclick: () => { mapState.cmpLang = l; renderCompare(aId, bId); } }, l === 'zh' ? T('bioZh') : T('bioEn')))),
     h('div', { class: 'cgrid' }, col(aId, A, best?.x), col(bId, B, best?.y))));
 }

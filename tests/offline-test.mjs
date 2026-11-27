@@ -125,13 +125,17 @@ if (venueName) {
 }
 await rowFor(page, A[late.a].name).click();
 await page.waitForSelector('.detail .bio');
-const bios = await page.$$eval('.detail .bio', els => els.map(e => e.className + '|' + e.textContent));
-check('offline: never-opened artist bio loads (zh above en)', bios.length === 2 && bios[0].startsWith('bio zh') && /[一-鿿]/.test(bios[0]) && bios[1].startsWith('bio en') && bios[1].includes(bioText), `"${bioText}…"`);
+const bios = await page.$$eval('.detail .bio', els => els.map(e => e.className + (e.closest('details.orig') ? '(orig)' : '') + '|' + e.textContent));
+// zh UI: Chinese bio shown, English original folded in <details> (or English only if untranslated)
+check('offline: never-opened artist bio loads (zh UI: Chinese, English folded)',
+  bios.length === 2 ? bios[0].startsWith('bio zh|') && /[一-鿿]/.test(bios[0]) && bios[1].startsWith('bio en(orig)|') && bios[1].includes(bioText)
+    : bios.length === 1 && bios[0].startsWith('bio en|') && bios[0].includes(bioText), `"${bioText}…" ${bios.map(b => b.split('|')[0]).join(',')}`);
 await page.screenshot({ path: path.join(OUT, '3-offline-detail.png') });
 await page.click('#lang');
 await page.waitForFunction(() => document.querySelector('.detail h3')?.textContent.includes('Sessions'));
 const order = await page.$$eval('.detail .bio', els => els.map(e => e.className));
-check('offline: detail page switches language (en above zh)', order[0] === 'bio en' && order[1] === 'bio zh', order.join(','));
+const noZh = await page.$$eval('.detail .bio', els => els.every(e => !/[一-鿿]/.test(e.textContent)));
+check('offline: English UI shows English bio only, no Chinese', order.join(',') === 'bio en' && noZh, order.join(','));
 await page.screenshot({ path: path.join(OUT, '4-offline-detail-en.png') });
 
 // Map, offline: basemap drawn, and a stage that was never opened before can be tapped and viewed
@@ -139,7 +143,8 @@ await page.click('#lang'); // back to Chinese
 await page.click('#tab-map');
 await page.waitForSelector('svg.map .mk');
 const basePaths = await page.$$eval('svg.map path', els => els.length);
-check('offline: map + OSM basemap render', basePaths > 10 && await page.locator('.attrib', { hasText: 'OpenStreetMap' }).count() > 0, `${basePaths} paths`);
+const lakes = await page.$$eval('svg.map path.bm-water', els => els.length);
+check('offline: map + basemap (official map redraw) render', basePaths > 10 && lakes > 0 && await page.locator('.attrib', { hasText: '官方地图' }).count() > 0, `${basePaths} paths, ${lakes} lakes`);
 const tgt = await page.evaluate(skip => {
   const tabs = document.querySelector('#tabs').getBoundingClientRect().top;
   for (const m of document.querySelectorAll('svg.map .mk')) {

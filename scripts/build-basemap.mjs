@@ -1,133 +1,123 @@
 #!/usr/bin/env node
-// Build the offline basemap site/data/basemap.json from OpenStreetMap
-// (© OpenStreetMap contributors, ODbL 1.0 — https://www.openstreetmap.org/copyright).
-// We never cache OSM tiles; instead we take a small vector extract of the
-// festival grounds (roads/tracks, water, woods, golf course, polo club) via the
-// Overpass API, simplify it and ship it as ~10 KB of JSON drawn by the page as SVG.
-// Run rarely (the land does not change); failure keeps the previous file.
+// Build the offline basemap site/data/basemap.json from scripts/sitemap/trace.json.
 //
-//   node scripts/build-basemap.mjs            # query Overpass
-//   node scripts/build-basemap.mjs FILE.json  # use a saved Overpass JSON response
+// trace.json holds a simplified redraw of the official Wonderfruit 2026 festival
+// map (land outline, lakes, woods, roads/parking, main walkways, camping zones,
+// gates/areas), in pixel coordinates of the official map scaled to 1600 px wide.
+// The redraw is produced by scripts/sitemap/trace.py (dev-only, OpenCV) plus hand
+// tracing; this script only georeferences it:
 //
-// No dependencies; Node >= 20.
+//   1. affine fit  pixel → local metres  from the `control` points (stage name →
+//      pixel on the official map) against the official venue lat/lon in
+//      site/data/schedule.json;
+//   2. a smooth local correction (Gaussian-weighted control residuals that fade to
+//      zero away from stages), so stage markers sit on the features drawn around
+//      them on the official map (that map is illustrated, not surveyed);
+//   3. everything converted to lat/lon (6 decimals) and written with names (en/zh).
+//
+//   node scripts/build-basemap.mjs
+//
+// No dependencies; Node >= 20. On any error the previous file is kept.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SRC = path.join(ROOT, 'scripts/sitemap/trace.json');
+const SCHED = path.join(ROOT, 'site/data/schedule.json');
 const OUT = path.join(ROOT, 'site/data/basemap.json');
-// south, west, north, east — Siam Country Club / Thai Polo grounds around the venues
-const BBOX = [12.8950, 100.9975, 12.9045, 101.0080];
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
-const QUERY = `[out:json][timeout:60];
-(
-  way(${BBOX})[highway];
-  way(${BBOX})[natural~"^(water|wood)$"];
-  way(${BBOX})[waterway];
-  way(${BBOX})[leisure~"^(golf_course|sports_centre|park|pitch)$"];
-  way(${BBOX})[landuse~"^(grass|forest|reservoir|basin)$"];
-  relation(${BBOX})[natural=water];
-);
-out geom;`;
-
 const log = (...a) => console.error('[basemap]', ...a);
 
-function kindOf(t = {}) {
-  if (t.natural === 'water' || ['reservoir', 'basin'].includes(t.landuse)) return 'water';
-  if (t.waterway) return 'stream';
-  if (t.natural === 'wood' || t.landuse === 'forest') return 'wood';
-  if (t.leisure === 'golf_course') return 'golf';
-  if (t.leisure || t.landuse === 'grass') return 'field';
-  if (['primary', 'secondary', 'tertiary', 'unclassified', 'residential'].includes(t.highway)) return 'road';
-  if (['service', 'track'].includes(t.highway)) return 'track';
-  if (t.highway) return 'path';
-  return null;
-}
+function main() {
+  const tr = JSON.parse(fs.readFileSync(SRC, 'utf8'));
+  const venues = Object.values(JSON.parse(fs.readFileSync(SCHED, 'utf8')).venues);
+  const byName = new Map(venues.filter(v => v.geo && v.lat != null).map(v => [v.name, v]));
 
-// Douglas–Peucker in local metres
-const M_LAT = 110574, M_LON = 111320 * Math.cos(BBOX[0] * Math.PI / 180);
-function simplify(pts, tol = 2) {
-  if (pts.length < 3) return pts;
-  const [f, l] = [pts[0], pts.at(-1)];
-  if (f[0] === l[0] && f[1] === l[1] && pts.length > 4) { // closed ring: split in two halves
-    const mid = pts.length >> 1;
-    return [...simplify(pts.slice(0, mid + 1), tol).slice(0, -1), ...simplify(pts.slice(mid), tol)];
+  const lat0 = venues.reduce((s, v) => s + (v.lat || 0), 0) / venues.filter(v => v.lat).length;
+  const lon0 = venues.reduce((s, v) => s + (v.lon || 0), 0) / venues.filter(v => v.lon).length;
+  const KX = 111320 * Math.cos(lat0 * Math.PI / 180), KY = 110574;
+  const toM = (lat, lon) => [(lon - lon0) * KX, (lat - lat0) * KY];
+  const toLL = (x, y) => [+(lat0 + y / KY).toFixed(6), +(lon0 + x / KX).toFixed(6)];
+
+  // control pairs: pixel [u,v] → metres [x,y]
+  const C = [];
+  for (const [name, uv] of Object.entries(tr.control)) {
+    const v = byName.get(name);
+    if (v) C.push({ name, uv, m: toM(v.lat, v.lon) });
+    else log('control without official venue coords, skipped:', name);
   }
-  const xy = pts.map(([la, lo]) => [lo * M_LON, la * M_LAT]);
-  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
-  const stack = [[0, pts.length - 1]];
-  while (stack.length) {
-    const [a, b] = stack.pop();
-    const [ax, ay] = xy[a], [bx, by] = xy[b];
-    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
-    let best = -1, bi = -1;
-    for (let i = a + 1; i < b; i++) {
-      const d = Math.abs(dy * (xy[i][0] - ax) - dx * (xy[i][1] - ay)) / L;
-      if (d > best) { best = d; bi = i; }
+  if (C.length < 6) throw new Error(`only ${C.length} control points`);
+
+  // least squares affine: [x y] = [u v 1] · A  (A is 3×2), via normal equations
+  const N = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], B = [[0, 0], [0, 0], [0, 0]];
+  for (const { uv: [u, v], m } of C) {
+    const r = [u, v, 1];
+    for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) N[i][j] += r[i] * r[j]; B[i][0] += r[i] * m[0]; B[i][1] += r[i] * m[1]; }
+  }
+  const A = solve3(N, B);
+  const aff = (u, v) => [u * A[0][0] + v * A[1][0] + A[2][0], u * A[0][1] + v * A[1][1] + A[2][1]];
+  for (const c of C) { const p = aff(...c.uv); c.r = [c.m[0] - p[0], c.m[1] - p[1]]; }
+  const rms = Math.sqrt(C.reduce((s, c) => s + c.r[0] ** 2 + c.r[1] ** 2, 0) / C.length);
+  const mpp = Math.sqrt(Math.abs(A[0][0] * A[1][1] - A[0][1] * A[1][0]));
+  log(`${C.length} control points, ${mpp.toFixed(3)} m/px, affine RMS ${rms.toFixed(1)} m (max ${Math.max(...C.map(c => Math.hypot(...c.r))).toFixed(1)} m)`);
+  if (rms > 60) throw new Error('affine fit too poor — check control points');
+
+  // local correction: Gaussian-weighted residuals; W0 makes it fade far from stages
+  const SIG = 45, W0 = 0.25; // px
+  const warp = (u, v) => {
+    const p = aff(u, v);
+    let sw = W0, dx = 0, dy = 0;
+    for (const c of C) {
+      const w = Math.exp(-((u - c.uv[0]) ** 2 + (v - c.uv[1]) ** 2) / (2 * SIG * SIG));
+      sw += w; dx += w * c.r[0]; dy += w * c.r[1];
     }
-    if (best > tol) { keep[bi] = 1; stack.push([a, bi], [bi, b]); }
-  }
-  return pts.filter((_, i) => keep[i]);
-}
-
-const r6 = x => Math.round(x * 1e6) / 1e6;
-const geomOf = g => (g || []).filter(p => p && Number.isFinite(p.lat)).map(p => [r6(p.lat), r6(p.lon)]);
-
-function build(osm) {
-  const features = [];
-  const add = (kind, name, pts) => {
-    if (!kind || pts.length < 2) return;
-    const closed = pts.length > 3 && pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1];
-    const area = closed && !['road', 'track', 'path', 'stream'].includes(kind);
-    features.push({ k: kind, ...(name ? { n: name } : {}), ...(area ? { area: 1 } : {}), c: simplify(pts) });
+    return toLL(p[0] + dx / sw, p[1] + dy / sw);
   };
-  for (const e of osm.elements || []) {
-    const t = e.tags || {};
-    const name = t['name:en'] || t.name || '';
-    if (e.type === 'way') add(kindOf(t), ['golf', 'field', 'wood'].includes(kindOf(t)) ? name : '', geomOf(e.geometry));
-    else if (e.type === 'relation') for (const m of e.members || []) if (m.role === 'outer') add(kindOf(t), '', geomOf(m.geometry));
-  }
-  const order = ['field', 'golf', 'wood', 'water', 'stream', 'path', 'track', 'road'];
-  features.sort((a, b) => order.indexOf(a.k) - order.indexOf(b.k));
-  return features;
+  const after = Math.sqrt(C.reduce((s, c) => { const [la, lo] = warp(...c.uv); const [x, y] = toM(la, lo); return s + (x - c.m[0]) ** 2 + (y - c.m[1]) ** 2; }, 0) / C.length);
+  log(`after local correction RMS ${after.toFixed(1)} m`);
+
+  const ring = pts => pts.map(([u, v]) => warp(u, v));
+  const features = [];
+  const t = tr.traced;
+  // drawing order: land, woods, roads/parking, water, zones, walkways
+  for (const c of t.land) features.push({ k: 'land', area: 1, c: ring(c) });
+  for (const c of t.wood) features.push({ k: 'wood', area: 1, c: ring(c) });
+  for (const c of t.tan) features.push({ k: 'tan', area: 1, c: ring(c) });
+  for (const c of t.water) features.push({ k: 'water', area: 1, c: ring(c) });
+  for (const z of tr.zones) features.push({ k: z.k, area: 1, en: z.en, zh: z.zh, c: ring(z.c) });
+  for (const p of tr.paths) features.push({ k: p.k, c: ring(p.c) });
+  const labels = tr.labels.map(l => ({ k: l.k, en: l.en, zh: l.zh, at: warp(...l.at) }));
+
+  const all = features.flatMap(f => f.c);
+  const lats = all.map(p => p[0]), lons = all.map(p => p[1]);
+  const out = {
+    meta: {
+      source: 'Simplified redraw of the official Wonderfruit 2026 festival map',
+      sourceUrl: 'https://wonderfruit.co/2026/map',
+      attribution: 'Map: simplified from the official Wonderfruit map',
+      bbox: [Math.min(...lats), Math.min(...lons), Math.max(...lats), Math.max(...lons)],
+      fit: { controls: C.length, rmsAffineM: +rms.toFixed(1), rmsWarpedM: +after.toFixed(1) },
+      builtAt: new Date().toISOString(),
+    },
+    features, labels,
+  };
+  if (features.length < 10 || !t.land.length) throw new Error('too few features');
+  const json = JSON.stringify(out);
+  fs.writeFileSync(OUT + '.tmp', json);
+  fs.renameSync(OUT + '.tmp', OUT);
+  log(`wrote ${path.relative(ROOT, OUT)}: ${features.length} features, ${labels.length} labels, ${(json.length / 1024).toFixed(1)} KB`);
 }
 
-async function main() {
-  const prev = fs.existsSync(OUT);
-  try {
-    let osm;
-    if (process.argv[2]) osm = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-    else {
-      const res = await fetch(OVERPASS, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'wonderfruit-offline-guide (open-source static PWA)' },
-        body: 'data=' + encodeURIComponent(QUERY),
-        signal: AbortSignal.timeout(90_000),
-      });
-      if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
-      osm = await res.json();
-    }
-    const features = build(osm);
-    if (features.length < 5) throw new Error(`only ${features.length} features`);
-    const out = {
-      meta: {
-        attribution: '© OpenStreetMap contributors',
-        license: 'ODbL 1.0',
-        licenseUrl: 'https://www.openstreetmap.org/copyright',
-        bbox: BBOX,
-        builtAt: new Date().toISOString(),
-        osmTimestamp: osm.osm3s?.timestamp_osm_base || null,
-      },
-      features,
-    };
-    const tmp = OUT + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(out));
-    fs.renameSync(tmp, OUT);
-    log(`ok: ${features.length} features, ${fs.statSync(OUT).size} bytes`);
-  } catch (e) {
-    log('FAILED:', e.message, prev ? '(kept previous basemap)' : '');
-    process.exit(1);
+// Solve N·X = B for 3×3 N and 3×2 B (Gauss–Jordan with partial pivoting).
+function solve3(N, B) {
+  const M = N.map((r, i) => [...r, ...B[i]]);
+  for (let c = 0; c < 3; c++) {
+    let p = c; for (let r = c + 1; r < 3; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < 3; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 5; k++) M[r][k] -= f * M[c][k]; }
   }
+  return M.map((r, i) => [r[3] / r[i], r[4] / r[i]]);
 }
-main();
+
+try { main(); } catch (e) { log('FAILED, keeping previous basemap:', e.message); process.exit(1); }

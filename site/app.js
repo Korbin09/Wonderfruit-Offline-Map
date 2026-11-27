@@ -308,14 +308,24 @@ function bioBlock(lang, a, id) {
     a.bio.map(p => h('p', null, p.map(([text, href]) => href ? h('a', { href, rel: 'noopener', target: '_blank' }, text) : text))));
 }
 
+// Bio in the UI language only. English UI never shows the Chinese translation;
+// Chinese UI shows the translation, with the English original folded away
+// (or the English text alone when no translation exists).
+function bioView(a, id) {
+  const en = bioBlock('en', a, id);
+  if (state.lang !== 'zh') return en;
+  const zh = bioBlock('zh', a, id);
+  if (!zh) return en;
+  return en ? [zh, h('details', { class: 'orig' }, h('summary', null, T('showOriginal')), en)] : zh;
+}
+
 function renderDetail(id) {
   const a = state.data.artists[id];
   const view = $('#detail-view');
   if (!a) { go(''); return; }
   const sess = state.data.sessions.filter(s => s.a === id);
   const imgSrc = a.img && /^https:\/\/a\.storyblok\.com\//.test(a.img) ? a.img + '/m/720x0' : a.img;
-  const order = state.lang === 'zh' ? ['zh', 'en'] : ['en', 'zh'];
-  const bios = order.map(l => bioBlock(l, a, id)).filter(Boolean);
+  const bios = bioView(a, id);
   const linkNames = { web: 'Web', instagram: 'Instagram', spotify: 'Spotify', soundcloud: 'SoundCloud', youtube: 'YouTube', facebook: 'Facebook', twitter: 'X' };
   const n = nowBkk();
   view.replaceChildren(h('article', { class: 'detail' },
@@ -337,7 +347,7 @@ function renderDetail(id) {
       clashesOf(s).map(c => h('span', { class: 'clash' },
         c.maybe ? T('maybeClashWith', { name: state.data.artists[c.s.a].name }) : T('clashWith', { name: state.data.artists[c.s.a].name, n: c.min }),
         ' ', h('a', { href: `#cmp/${id}/${c.s.a}` }, T('compare'))))))),
-    bios.length ? bios : h('p', { class: 'muted' }, T('noBio')),
+    bios || h('p', { class: 'muted' }, T('noBio')),
     h('div', { class: 'links' },
       h('a', { href: a.url, rel: 'noopener', target: '_blank' }, T('officialPage')),
       Object.entries(a.links || {}).map(([k, u]) => h('a', { href: u, rel: 'noopener', target: '_blank' }, linkNames[k] || k)))));

@@ -8,9 +8,9 @@ An unofficial, open-source, offline-first schedule for Wonderfruit 2026. Chinese
 - 支持类别筛选、搜索和收藏（收藏存在本机）
 - 所有时间为泰国当地时间（UTC+7），与手机所在时区无关
 - 跨午夜演出：凌晨 6 点前开始的场次归入前一晚，并标注“次日 / 凌晨”
-- 艺人/活动简介中英对照：中文界面中文在上、英文原文在下，英文界面反之（中文为非官方翻译）
+- 艺人/活动简介跟随界面语言：中文界面显示中文译文（非官方翻译），英文原文折叠在“查看英文原文”里；英文界面只显示英文
 - “下载离线指南”：缓存页面、完整排期、中英简介、头像、字体和语言包（约 2.5 MB）。大图仅在联网查看过后才离线可用
-- 地图页（底部“地图”标签）：舞台位置取自官网地图数据，底图为 OpenStreetMap 矢量摘录（ODbL，离线可用）
+- 地图页（底部“地图”标签）：舞台位置取自官网地图数据；底图参照[官方节日地图](https://wonderfruit.co/2026/map)简化重绘（草地、树林、湖、道路、主要步道、露营区、出入口，离线可用）。主舞台常显名称，小型装置/酒吧为小圆点，放大后显示更多
   - 日程里点舞台名 → 地图居中并高亮该舞台；地图上点舞台 → 当前艺人、剩余时间、下一场和简介，可跳回该舞台日程
   - “现在 / 30 分钟后 / 选时间”切换，按曼谷时间显示各舞台状态，处理跨午夜、舞台空档和结束时间未公布
   - “只看我的下一站”：高亮还赶得上的收藏场次及所在舞台（按顺序编号连线）；收藏撞场显示实际重叠分钟，可并排对比两位艺人的简介
@@ -38,7 +38,7 @@ ANTHROPIC_API_KEY=… node scripts/translate-bios.mjs api   # 用 Claude API 翻
 
 舞台坐标随排期一起抓取（官网地图的中心点/多边形，存于 `venues[*].lat/lon/poly`，`geo: "official"`）。官网缺坐标的舞台可在 `scripts/venue-geo-manual.json` 里手动补（`{"<venueId>": {"lat":…, "lon":…}}`，仅在官方缺失时生效，标记为 `manual`），未核实前请勿填写猜测值。
 
-底图很少需要更新：`node scripts/build-basemap.mjs`（查询 Overpass API；失败保留旧文件，也可传入保存好的 Overpass JSON 路径）生成 `site/data/basemap.json`（约 13 KB）。底图数据 © OpenStreetMap contributors，ODbL 1.0；页面地图右下角有署名。不缓存任何地图瓦片。
+底图很少需要更新。`scripts/sitemap/trace.json` 是官方节日地图（https://wonderfruit.co/2026/map ）的简化重绘：陆地/湖/树林/道路停车场的轮廓由 `scripts/sitemap/trace.py`（开发用，需 Python + OpenCV，不是项目依赖）从官方大图自动描出，步道、露营区、出入口标注和舞台控制点为手工标注（坐标是官方地图缩放到 1600 px 宽时的像素）。`node scripts/build-basemap.mjs` 用控制点（舞台名 → 官方地图像素）对照官网舞台经纬度做仿射配准，再加平滑的局部校正让舞台落在官方地图上对应的位置，输出 `site/data/basemap.json`（约 30 KB；失败保留旧文件）。地图内容版权归 Wonderfruit，页面右下角注明来源；不缓存任何地图瓦片。
 
 写入 `site/data/schedule.json`，其中 `meta` 记录来源网址、抓取时间 `fetchedAt` 和官方内容最后修改时间 `sourceUpdatedAt`。抓取或校验失败（页面结构变化、数据量骤减超过一半等）时不覆盖旧文件，并以非零状态退出。已打开过的手机会在下次联网时自动拿到新数据。
 
@@ -73,7 +73,8 @@ SITE_URL=https://wonderfruit-offline-map.pages.dev/ PW_DIR=/tmp/pw node tests/of
 scripts/fetch-schedule.mjs   抓取官方排期 → site/data/schedule.json
 scripts/fetch-avatars.mjs    头像缩略图 → site/avatars/
 scripts/translate-bios.mjs   中文简介 → site/data/bios-zh.json
-scripts/build-basemap.mjs    OSM 底图摘录 → site/data/basemap.json
+scripts/build-basemap.mjs    官方地图重绘配准 → site/data/basemap.json
+scripts/sitemap/             trace.json（重绘数据+控制点）、trace.py（开发用描图脚本）
 scripts/venue-geo-manual.json 手动补的舞台坐标（仅官方缺失时）
 scripts/make-icons.mjs       生成 PNG 图标
 site/                        静态站点（index.html、app.js、map.js（地图/现在/下一站/撞场对比）、style.css、sw.js、i18n/、data/、avatars/、fonts/ 内置 Jost 字体，OFL 许可）

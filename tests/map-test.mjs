@@ -187,8 +187,9 @@ check('compare: overlap minutes', ov.includes(`重叠 ${C.ov} 分钟`), ov);
 const box = await page.$$eval('.ccol', cs => cs.map(c => Math.round(c.getBoundingClientRect().top)));
 check('compare: columns are side by side', box.length === 2 && box[0] === box[1]);
 await page.screenshot({ path: path.join(OUT, 'd-compare.png'), fullPage: true });
-await page.click('.cmp .seg button:nth-child(2)');
-check('compare: bio language toggle', (await page.$$eval('.ccol .bio', b => b.map(x => x.className))).every(c => c === 'bio en'));
+// Bio follows the UI language: zh UI → Chinese first, English original folded away.
+const cbio = await page.$$eval('.ccol', cs => cs.map(c => [...c.querySelectorAll('.bio')].map(b => b.className + (b.closest('details.orig') ? '(orig)' : '')).join(',')));
+check('compare: bios follow UI language (zh, original folded)', cbio.every(x => /^bio (zh,bio en\(orig\)|en)$/.test(x)), cbio.join(' / '));
 // after the first set ended, it drops out of next stops
 await page.clock.setSystemTime(new Date(ms(C.a.end) + MIN));
 await page.goto(URL_ + '#map');

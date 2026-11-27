@@ -202,6 +202,9 @@ button, select, input { font: inherit; color: inherit; }
 .bio p { margin: 0 0 .75rem; white-space: pre-line; }
 .bio.zh p { line-height: 1.75; }
 .bio.en + .bio.zh, .bio.zh + .bio.en { background: transparent; }
+details.orig { margin-top: .6rem; }
+details.orig > summary { cursor: pointer; color: var(--sage-d); font-size: .9rem; padding: .3rem 0; }
+details.orig .bio { margin-top: .3rem; background: transparent; }
 .links { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1rem; }
 .links a { border: 1px solid var(--axis); border-radius: 999px; padding: .2rem .8rem; text-decoration: none; font-size: .85rem; }
 
@@ -220,16 +223,22 @@ button, select, input { font: inherit; color: inherit; }
 .sheet ol { padding-left: 1.3rem; margin: 0 0 .6rem; line-height: 1.7; }
 .sheet .dl { max-width: none; }
 
-/* ---------- bottom tabs ---------- */
-body { padding-bottom: calc(3.4rem + env(safe-area-inset-bottom)); }
+/* ---------- bottom tabs ----------
+   No viewport-fit=cover, so env(safe-area-inset-bottom) is 0 on iOS. In a
+   home-screen PWA the page still reaches under the home indicator, so keep a
+   fixed gap there; in the browser the toolbar sits below the page anyway. */
+:root { --tab-gap: env(safe-area-inset-bottom, 0px); --tab-h: 2.6rem; }
+@media (display-mode: standalone) { :root { --tab-gap: max(env(safe-area-inset-bottom, 0px), 22px); } }
+body { padding-bottom: calc(var(--tab-h) + .9rem + var(--tab-gap)); }
 .tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex;
-  padding: .35rem .75rem calc(.35rem + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-top: 1px solid var(--line);
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(.4rem + var(--tab-gap)); z-index: 20;
+  display: flex; gap: .2rem; width: min(17rem, calc(100% - 2rem)); height: var(--tab-h); padding: .22rem;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 4px 16px rgb(0 0 0 / .12);
 }
-.tabs a { flex: 1; text-align: center; text-decoration: none; padding: .45rem; border-radius: .8rem; font-weight: 600; color: var(--muted); }
-.tabs a[aria-current="true"] { background: var(--sage-l); color: var(--sage-dd); }
+.tabs a { flex: 1; display: flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 999px; font-weight: 600; font-size: .92rem; color: var(--muted); }
+.tabs a[aria-current="true"] { background: var(--sage-dd); color: var(--bg); }
 
 /* stage name buttons (schedule -> map) */
 button.where { display: block; max-width: 100%; border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit;
@@ -253,21 +262,32 @@ button.where { display: block; max-width: 100%; border: 0; background: none; pad
 .hint { margin: 0; color: var(--hot); }
 .check.mine { font-size: .92rem; color: var(--ink); font-weight: 500; }
 
-.mapbox { position: relative; margin-top: .5rem; height: min(56vh, 30rem); border-radius: 1rem; overflow: hidden;
-  border: 1px solid var(--line); background: #eef2e6; }
-@media (prefers-color-scheme: dark) { .mapbox { background: #1a2118; } }
+.mapbox { position: relative; margin-top: .5rem; height: min(58vh, 32rem); border-radius: 1rem; overflow: hidden;
+  border: 1px solid var(--line); background: #e8ece3; }
 svg.map { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+/* Base map: simplified redraw of the official festival map (grass, woods, lakes, sandy roads, cream walkways). */
 .bm path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .bm .area { stroke: none; }
-.bm-field.area { fill: #dfe8d2; } .bm-golf.area { fill: #d6e6c8; } .bm-wood.area { fill: #c4d8b3; }
-.bm-water.area { fill: #b8d5e3; } .bm-stream { stroke: #9cc4d8; stroke-width: 1.5; }
-.bm-road { stroke: #fff; stroke-width: 4; } .bm-track { stroke: #fbfaf4; stroke-width: 2.5; } .bm-path { stroke: #f6f3e6; stroke-width: 1.5; stroke-dasharray: 3 3; }
+.bm-land.area { fill: #d5e5b8; stroke: #c3d6a2; stroke-width: 1; }
+.bm-wood.area { fill: #a9cb8f; }
+.bm-tan.area { fill: #ead7b0; }
+.bm-water.area { fill: #a8d8e8; stroke: #86c3d9; stroke-width: 1; }
+.bm-camp.area { fill: #efe6cf; fill-opacity: .75; stroke: #cdb98f; stroke-width: 1; stroke-dasharray: 4 3; }
+.bm-main { stroke: #fbf6e6; stroke-width: 4; }
+.bm-path { stroke: #fbf6e6; stroke-width: 2; }
+.pl { font-size: 10px; font-weight: 500; fill: #5d6b4a; text-anchor: middle; paint-order: stroke; stroke: rgb(255 255 255 / .7);
+  stroke-width: 2.5px; stroke-linejoin: round; pointer-events: none; letter-spacing: .02em; }
+.pl-camp { font-size: 11px; font-weight: 600; fill: #8a6f3c; }
+.pl-gate { font-weight: 600; fill: #a2502f; }
+svg.map[data-z="1"] .pl-area, svg.map[data-z="0"] .pl { display: none; }
 @media (prefers-color-scheme: dark) {
-  .bm-field.area { fill: #222c1f; } .bm-golf.area { fill: #233021; } .bm-wood.area { fill: #283a24; }
-  .bm-water.area { fill: #1f3a46; } .bm-stream { stroke: #2d5566; }
-  .bm-road { stroke: #4a5545; } .bm-track { stroke: #3a4436; } .bm-path { stroke: #343d31; }
+  .mapbox { background: #161c15; }
+  .bm-land.area { fill: #26331f; stroke: #2f3e27; } .bm-wood.area { fill: #2f4528; } .bm-tan.area { fill: #3b3527; }
+  .bm-water.area { fill: #1f3d4a; stroke: #2b5363; } .bm-camp.area { fill: #3a3426; stroke: #6b5d40; }
+  .bm-main, .bm-path { stroke: #4d5743; }
+  .pl { fill: #b9c4a6; stroke: rgb(0 0 0 / .5); } .pl-camp { fill: #d6c095; } .pl-gate { fill: #e79a7a; }
 }
-.vp { fill: var(--sage); fill-opacity: .16; stroke: var(--sage); stroke-width: 1; }
+.vp { fill: none; stroke: none; }
 .vp.sel { fill: var(--hot); fill-opacity: .18; stroke: var(--hot); stroke-width: 2; }
 .route { fill: none; stroke: var(--fav); stroke-width: 2.5; stroke-dasharray: 6 5; }
 .mk { cursor: pointer; }
@@ -281,9 +301,12 @@ svg.map { width: 100%; height: 100%; display: block; touch-action: none; user-se
 .mk .num { font-size: 12px; font-weight: 700; fill: #fff; text-anchor: middle; pointer-events: none; }
 .mk .lbl { font-size: 12px; font-weight: 600; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round;
   pointer-events: none; display: none; }
-svg.map[data-z="3"] .lbl, svg.map[data-z="2"] .mk.live .lbl, .mk.sel .lbl, .mk.stop .lbl { display: block; }
+.mk.t3 .dot { r: 3.5px; }
+.mk.t1 .lbl, svg.map[data-z="2"] .mk.t2 .lbl, svg.map[data-z="3"] .lbl, svg.map[data-z="2"] .mk.live .lbl, .mk.sel .lbl, .mk.stop .lbl { display: block; }
+svg.map[data-z="1"] .mk.t1 .lbl, svg.map[data-z="0"] .mk.t1 .lbl { font-size: 11px; }
+svg.map .mk .lbl.hid { display: none; }
 svg.map.mine .mk:not(.stop):not(.sel) { opacity: .3; }
-svg.map.mine .vp { fill-opacity: .06; }
+
 .zoom { position: absolute; right: .5rem; top: .5rem; display: flex; flex-direction: column; gap: .3rem; }
 .zoom button { width: 2.2rem; height: 2.2rem; border-radius: .6rem; border: 1px solid var(--line); background: var(--card); font-size: 1.1rem; cursor: pointer; }
 .attrib { position: absolute; right: 0; bottom: 0; font-size: .65rem; background: color-mix(in srgb, var(--card) 85%, transparent); padding: .05rem .4rem; border-top-left-radius: .4rem; }
