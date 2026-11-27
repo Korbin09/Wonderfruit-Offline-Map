@@ -4,11 +4,13 @@
 
 An unofficial, open-source, offline-first schedule for Wonderfruit 2026. Chinese / English UI.
 
-- 按日期、舞台/场地、类别查看排期，支持搜索和收藏（收藏存在本机）
+- 纵向时间轴：按日期、舞台查看；同时开始/重叠的活动排在时间轴左右两侧，带艺人小头像；选单个舞台时按时长等比例显示
+- 支持类别筛选、搜索和收藏（收藏存在本机）
 - 所有时间为泰国当地时间（UTC+7），与手机所在时区无关
 - 跨午夜演出：凌晨 6 点前开始的场次归入前一晚，并标注“次日 / 凌晨”
-- 艺人/活动简介（官方英文原文）、中英文界面切换
-- “下载离线指南”：缓存页面、完整排期、全部简介和两种语言包（约 0.8 MB）。艺人图片仅在联网查看过后才离线可用
+- 艺人/活动简介中英对照：中文界面中文在上、英文原文在下，英文界面反之（中文为非官方翻译）
+- “下载离线指南”：缓存页面、完整排期、中英简介、头像、字体和语言包（约 2.5 MB）。大图仅在联网查看过后才离线可用
+- 页面底部“保存到手机桌面”按钮（Android 直接弹出安装，iPhone 显示操作步骤）
 
 数据来自官方网站 [wonderfruit.co/directory](https://www.wonderfruit.co/directory)。排期以官方为准；内容版权归 Wonderfruit 所有，代码采用 MIT 许可。
 
@@ -22,8 +24,13 @@ An unofficial, open-source, offline-first schedule for Wonderfruit 2026. Chinese
 ## 更新排期
 
 ```bash
-node scripts/fetch-schedule.mjs   # Node ≥ 20，无依赖
+node scripts/fetch-schedule.mjs          # 抓取排期（Node ≥ 20，无依赖）
+node scripts/fetch-avatars.mjs           # 下载新增/变化条目的 96px 头像到 site/avatars/
+node scripts/translate-bios.mjs status   # 查看还缺多少中文简介
+ANTHROPIC_API_KEY=… node scripts/translate-bios.mjs api   # 用 Claude API 翻译缺失/过期的简介
 ```
+
+中文简介存在 `site/data/bios-zh.json`，按英文原文的哈希记录；官方改了简介就会被判为过期、重新翻译。没有翻译的条目只显示英文。也可以 `export` 导出待译文件、手动/用其他工具翻译后 `merge` 合并。在 GitHub 仓库 Secrets 里加 `ANTHROPIC_API_KEY`，定时任务就会自动翻译新简介。
 
 写入 `site/data/schedule.json`，其中 `meta` 记录来源网址、抓取时间 `fetchedAt` 和官方内容最后修改时间 `sourceUpdatedAt`。抓取或校验失败（页面结构变化、数据量骤减超过一半等）时不覆盖旧文件，并以非零状态退出。已打开过的手机会在下次联网时自动拿到新数据。
 
@@ -35,7 +42,7 @@ node scripts/fetch-schedule.mjs   # Node ≥ 20，无依赖
 - 输出目录：`site`
 - 生产分支：`main`
 
-`.github/workflows/update-schedule.yml` 每 6 小时（或在 Actions 里手动运行）抓取一次排期，内容有变化才提交，Cloudflare 随即重新发布。
+`.github/workflows/update-schedule.yml` 每 6 小时（或在 Actions 里手动运行）抓取排期、补头像（有密钥时再翻译新简介），内容有变化才提交，Cloudflare 随即重新发布。
 
 自己 fork 部署：Cloudflare 控制台 → Workers & Pages → 创建 → Pages → 连接 Git，选仓库并按上面三项填写。站点只用相对路径，也可直接放到 GitHub Pages 或任何静态托管。
 
@@ -54,8 +61,10 @@ PW_DIR=/tmp/pw node tests/offline-test.mjs
 
 ```
 scripts/fetch-schedule.mjs   抓取官方排期 → site/data/schedule.json
+scripts/fetch-avatars.mjs    头像缩略图 → site/avatars/
+scripts/translate-bios.mjs   中文简介 → site/data/bios-zh.json
 scripts/make-icons.mjs       生成 PNG 图标
-site/                        静态站点（index.html、app.js、style.css、sw.js、i18n/、data/）
+site/                        静态站点（index.html、app.js、style.css、sw.js、i18n/、data/、avatars/、fonts/ 内置 Jost 字体，OFL 许可）
 tests/offline-test.mjs       离线端到端测试
 docs/PROGRESS.md             开发日志
 ```

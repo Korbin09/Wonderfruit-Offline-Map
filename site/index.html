@@ -2,50 +2,61 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- No viewport-fit=cover: the browser keeps the page out of the notch / Dynamic Island. -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wonderfruit 2026 离线日程 · Offline Guide</title>
 <meta name="description" content="Unofficial, open-source offline schedule for Wonderfruit 2026 (Dec 3–7, Pattaya). 中英双语离线日程。">
-<meta name="theme-color" content="#1f3b2d">
+<meta name="theme-color" content="#f4f5ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151a14" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="WF 2026">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
-  <h1 id="title">Wonderfruit 2026</h1>
-  <button id="lang" class="pill" type="button">EN</button>
+  <div class="bar">
+    <img class="logo" src="icons/icon.svg" alt="" width="28" height="28">
+    <h1 id="title">Wonderfruit 2026</h1>
+    <button id="lang" class="pill" type="button">EN</button>
+  </div>
+  <nav id="days" class="days" role="tablist"></nav>
+  <div id="venues" class="chips venues"></div>
 </header>
 
 <div id="banner" class="banner" hidden></div>
 <button id="dl-top" class="dl-top" type="button" hidden></button>
 
 <main id="list-view">
-  <nav id="days" class="days" role="tablist"></nav>
   <div class="filters">
-    <select id="venue" aria-label="venue"></select>
     <input id="q" type="search" autocomplete="off" enterkeyhint="search">
     <div id="cats" class="chips"></div>
-    <label class="check"><input id="hours" type="checkbox"> <span id="hours-label"></span></label>
-    <label class="check"><input id="favs" type="checkbox"> <span id="favs-label"></span></label>
+    <div class="checks">
+      <label class="check"><input id="hours" type="checkbox"> <span id="hours-label"></span></label>
+      <label class="check"><input id="favs" type="checkbox"> <span id="favs-label"></span></label>
+    </div>
   </div>
   <p id="summary" class="muted small"></p>
-  <ol id="list" class="list"></ol>
+  <div id="timeline"></div>
 </main>
 
 <main id="detail-view" hidden></main>
 
 <footer class="foot">
+  <button id="install" class="dl alt" type="button"></button>
   <button id="dl" class="dl" type="button"></button>
   <p id="dl-status" class="small"></p>
   <p id="time-note" class="small muted"></p>
   <p id="source" class="small muted"></p>
-  <p class="small muted"><span id="disclaimer"></span> · <a href="https://github.com/" id="repo">GitHub</a></p>
+  <p class="small muted"><span id="disclaimer"></span> · <a href="https://github.com/Korbin09/Wonderfruit-Offline-Map" id="repo">GitHub</a></p>
 </footer>
+
+<dialog id="install-sheet" class="sheet"></dialog>
 
 <script src="app.js" defer></script>
 </body>

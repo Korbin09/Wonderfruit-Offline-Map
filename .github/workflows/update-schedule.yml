@@ -28,17 +28,34 @@ jobs:
       - name: Fetch schedule
         run: node scripts/fetch-schedule.mjs
 
-      - name: Commit if the programme changed (ignores fetchedAt-only changes)
+      - name: Discard fetchedAt-only changes
         run: |
           git show HEAD:site/data/schedule.json > /tmp/old.json || echo '{}' > /tmp/old.json
           if node -e '
             const f = p => { const d = JSON.parse(require("fs").readFileSync(p, "utf8")); if (d.meta) delete d.meta.fetchedAt; return JSON.stringify(d); };
             process.exit(f("/tmp/old.json") === f("site/data/schedule.json") ? 0 : 1)'; then
-            echo "Programme unchanged; not committing."
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add site/data/schedule.json
-            git commit -m "data: update schedule from wonderfruit.co"
-            git push
+            echo "Programme unchanged."; git checkout -- site/data/schedule.json
           fi
+
+      - name: Fetch avatar thumbnails for new / changed entries
+        run: node scripts/fetch-avatars.mjs
+
+      - name: Drop Chinese bios whose English source changed
+        run: node scripts/translate-bios.mjs prune
+
+      # Optional: add an ANTHROPIC_API_KEY repository secret to translate new bios
+      # automatically. Without it, new entries show the English bio only.
+      - name: Translate new bios (if API key configured)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        if: env.ANTHROPIC_API_KEY != ''
+        run: node scripts/translate-bios.mjs api || echo "::warning::translation failed; keeping existing translations"
+
+      - name: Commit if anything changed
+        run: |
+          if [ -z "$(git status --porcelain site/)" ]; then echo "Nothing changed; not committing."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data site/avatars
+          git commit -m "data: update schedule from wonderfruit.co"
+          git push

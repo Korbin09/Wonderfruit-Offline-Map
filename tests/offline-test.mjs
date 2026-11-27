@@ -38,7 +38,7 @@ const cross = data.sessions.find(s => s.kind === 'set' && s.overnight && s.start
 const bioText = A[late.a].bio[0].map(r => r[0]).join('').slice(0, 40);
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const rowFor = (page, name) => page.locator('.row').filter({ has: page.locator('.name', { hasText: new RegExp('^' + esc(name)) }) }).first();
+const rowFor = (page, name) => page.locator('#timeline .card').filter({ has: page.locator('.name', { hasText: new RegExp('^' + esc(name)) }) }).first();
 const results = [];
 const check = (name, ok, extra = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  — ' + extra : ''}`); };
 
@@ -62,7 +62,7 @@ let page = ctx.pages()[0] || await ctx.newPage();
 
 // ---- Phase 1: online, download ----
 await page.goto(URL_);
-await page.waitForSelector('.row');
+await page.waitForSelector('#timeline .card');
 // First visit, no reload: tap the top download prompt like a new user would.
 // The SW also pre-caches on install, so the top prompt may already have hidden itself.
 await page.waitForFunction(() => !document.querySelector('#dl-top').hidden || /已可离线使用/.test(document.querySelector('#dl-status').textContent), null, { timeout: 30000 });
@@ -70,7 +70,7 @@ const promptShown = await page.isVisible('#dl-top');
 console.log(`info  first visit: top prompt ${promptShown ? 'shown' : 'already hidden (SW pre-cached on install)'}`);
 await page.evaluate(() => { document.querySelector('#dl-status').textContent = ''; });
 await page.click(promptShown ? '#dl-top' : '#dl');
-await page.waitForFunction(() => /已可离线使用|Ready offline/.test(document.querySelector('#dl-status').textContent), null, { timeout: 60000 });
+await page.waitForFunction(() => /已可离线使用|Ready offline/.test(document.querySelector('#dl-status').textContent), null, { timeout: 180000 });
 check('online: download completes', true, await page.textContent('#dl-status'));
 check('online: top prompt hidden after download', await page.isHidden('#dl-top'));
 await page.screenshot({ path: path.join(OUT, '1-online.png') });
@@ -83,8 +83,11 @@ ctx = await launch();
 await ctx.setOffline(true);
 page = ctx.pages()[0] || await ctx.newPage();
 await page.goto(URL_);
-await page.waitForSelector('.row', { timeout: 15000 });
-check('offline: reopened page renders schedule', (await page.$$('.row')).length > 0, `${(await page.$$('.row')).length} rows`);
+await page.waitForSelector('#timeline .card', { timeout: 15000 });
+check('offline: reopened page renders timeline', (await page.$$('#timeline .card')).length > 0, `${(await page.$$('#timeline .card')).length} cards`);
+await page.waitForTimeout(800);
+const av = await page.evaluate(() => [document.querySelectorAll('#timeline .av img').length, document.querySelectorAll('#timeline .av.loaded').length]);
+check('offline: avatars load from cache', av[0] > 0 && av[1] > 0, `${av[1]} loaded of ${av[0]} in view`);
 check('offline: zh UI', (await page.textContent('#title')).includes('离线日程'));
 
 await page.click('#lang');
@@ -112,14 +115,23 @@ await lateRow.scrollIntoViewIfNeeded();
 await page.screenshot({ path: path.join(OUT, '2-offline-late.png') });
 
 // Never-opened artist bio
-await lateRow.locator('.main').click();
+// Single-stage proportional timeline, offline
+const venueName = data.venues[late.v]?.name;
+if (venueName) {
+  await page.click(`#venues button:text-is("${venueName}")`);
+  await page.waitForSelector('.tl.prop .card, .tl.agenda .card');
+  check('offline: single-stage timeline renders', await rowFor(page, A[late.a].name).count() > 0, venueName);
+  await page.screenshot({ path: path.join(OUT, '2b-offline-stage.png') });
+}
+await rowFor(page, A[late.a].name).click();
 await page.waitForSelector('.detail .bio');
-const bio = await page.textContent('.detail .bio');
-check('offline: never-opened artist bio loads', bio.includes(bioText), `"${bioText}…"`);
+const bios = await page.$$eval('.detail .bio', els => els.map(e => e.className + '|' + e.textContent));
+check('offline: never-opened artist bio loads (zh above en)', bios.length === 2 && bios[0].startsWith('bio zh') && /[一-鿿]/.test(bios[0]) && bios[1].startsWith('bio en') && bios[1].includes(bioText), `"${bioText}…"`);
 await page.screenshot({ path: path.join(OUT, '3-offline-detail.png') });
 await page.click('#lang');
 await page.waitForFunction(() => document.querySelector('.detail h3')?.textContent.includes('Sessions'));
-check('offline: detail page switches language', true);
+const order = await page.$$eval('.detail .bio', els => els.map(e => e.className));
+check('offline: detail page switches language (en above zh)', order[0] === 'bio en' && order[1] === 'bio zh', order.join(','));
 await page.screenshot({ path: path.join(OUT, '4-offline-detail-en.png') });
 
 await ctx.close();

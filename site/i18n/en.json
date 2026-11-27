@@ -4,13 +4,13 @@
   "langSwitch": "中文",
   "langSwitchLabel": "切换到中文",
   "download": "Download offline guide",
-  "downloadPrompt": "Download the offline guide (~0.8 MB) to use it without signal",
+  "downloadPrompt": "Download the offline guide (~2.5 MB incl. photos) to use it without signal",
   "downloading": "Downloading…",
   "offlineReady": "✓ Ready offline",
   "offlineFailed": "Download failed — retry when online",
   "updateAvailable": "New data available — tap to refresh",
   "offlineNow": "Offline",
-  "allVenues": "All stages / venues",
+  "allVenues": "All stages",
   "searchPlaceholder": "Search artists, events…",
   "includeHours": "Include opening hours (food, art…)",
   "favoritesOnly": "★ Favourites only",
@@ -32,8 +32,6 @@
   "noResults": "No sessions match",
   "back": "← Back",
   "sessions": "Sessions",
-  "bio": "About",
-  "bioNote": "",
   "noBio": "No description yet",
   "officialPage": "Official page",
   "presenter": "Presented by",
@@ -45,6 +43,35 @@
   "timeNote": "All times are Thailand local time (UTC+7). Sessions starting before 6am belong to the previous day.",
   "disclaimer": "Unofficial open-source project. Always check official announcements.",
   "count": "{n} sessions",
-  "weekday": ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],
-  "loadError": "Couldn't load the schedule. Open once while online, then tap “Download offline guide”."
+  "weekday": [
+    "Sun",
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu",
+    "Fri",
+    "Sat"
+  ],
+  "loadError": "Couldn't load the schedule. Open once while online, then tap “Download offline guide”.",
+  "bioZh": "中文简介 (Chinese)",
+  "bioZhNote": "unofficial translation",
+  "bioEn": "About",
+  "gap": "· · ·",
+  "midnight": "Midnight",
+  "install": "📲 Add to Home Screen",
+  "installed": "✓ Opened from Home Screen",
+  "installTitle": "Add to Home Screen",
+  "installIos": [
+    "Open this page in Safari (other browsers: use their Share button)",
+    "Tap Share (square with an up arrow, in the address bar or bottom toolbar)",
+    "Choose “Add to Home Screen” (you may need to tap “More” or scroll)",
+    "Tap “Add”, then open it from the home-screen icon"
+  ],
+  "installOther": [
+    "Open the browser menu (⋮ or ⋯)",
+    "Choose “Install app” or “Add to Home screen”",
+    "Confirm, then open it from the home-screen icon"
+  ],
+  "installAfter": "Open it once from the icon while online and tap “Download offline guide” — it then works without signal.",
+  "close": "Got it"
 }

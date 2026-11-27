@@ -7,7 +7,7 @@ const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); 
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 function png(N) {
   const S = N / 512, raw = Buffer.alloc((N * 3 + 1) * N);
-  const bg = hex('#1f3b2d'), fruit = hex('#f2b632'), leaf = hex('#9fd3a6');
+  const bg = hex('#9caf88'), fruit = hex('#f6efd9'), leaf = hex('#3c4a33');
   for (let y = 0; y < N; y++) { raw[y * (N * 3 + 1)] = 0; for (let x = 0; x < N; x++) {
     const X = x / S, Y = y / S; let c = bg;
     if ((X - 256) ** 2 + (Y - 290) ** 2 < 150 ** 2) c = fruit;

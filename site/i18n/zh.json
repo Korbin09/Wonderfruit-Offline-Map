@@ -4,13 +4,13 @@
   "langSwitch": "EN",
   "langSwitchLabel": "Switch to English",
   "download": "下载离线指南",
-  "downloadPrompt": "下载离线指南（约 0.8 MB），断网也能看",
+  "downloadPrompt": "下载离线指南（约 2.5 MB，含头像），断网也能看",
   "downloading": "正在下载…",
   "offlineReady": "✓ 已可离线使用",
   "offlineFailed": "下载失败，请联网后重试",
   "updateAvailable": "有新版本数据，点此刷新",
   "offlineNow": "当前离线",
-  "allVenues": "全部舞台 / 场地",
+  "allVenues": "全部舞台",
   "searchPlaceholder": "搜索艺人、活动…",
   "includeHours": "含开放时间（餐饮、装置等）",
   "favoritesOnly": "★ 只看收藏",
@@ -32,8 +32,6 @@
   "noResults": "没有符合条件的场次",
   "back": "← 返回",
   "sessions": "场次",
-  "bio": "简介",
-  "bioNote": "简介为官方英文原文",
   "noBio": "官方暂无简介",
   "officialPage": "官方页面",
   "presenter": "呈现方",
@@ -45,6 +43,35 @@
   "timeNote": "所有时间均为泰国当地时间（UTC+7）。凌晨 6 点前开始的场次归入前一天。",
   "disclaimer": "非官方开源项目，排期以官方为准。",
   "count": "{n} 场",
-  "weekday": ["周日","周一","周二","周三","周四","周五","周六"],
-  "loadError": "无法加载排期。请联网打开一次，然后点“下载离线指南”。"
+  "weekday": [
+    "周日",
+    "周一",
+    "周二",
+    "周三",
+    "周四",
+    "周五",
+    "周六"
+  ],
+  "loadError": "无法加载排期。请联网打开一次，然后点“下载离线指南”。",
+  "bioZh": "中文简介",
+  "bioZhNote": "非官方翻译，仅供参考",
+  "bioEn": "英文原文",
+  "gap": "· · ·",
+  "midnight": "午夜 0:00",
+  "install": "📲 保存到手机桌面",
+  "installed": "✓ 已在桌面打开",
+  "installTitle": "添加到主屏幕",
+  "installIos": [
+    "在 Safari 中打开本页（其他浏览器也可用分享按钮）",
+    "点“分享”按钮（方框加向上箭头，在地址栏或底部工具栏）",
+    "在菜单中找到“添加到主屏幕”（可能要先点“更多”或向下滑）",
+    "点“添加”，然后从桌面图标打开"
+  ],
+  "installOther": [
+    "打开浏览器菜单（⋮ 或 ⋯）",
+    "选择“安装应用”或“添加到主屏幕”",
+    "确认后从桌面图标打开"
+  ],
+  "installAfter": "从桌面图标联网打开一次，点“下载离线指南”，之后断网也能用。",
+  "close": "知道了"
 }
