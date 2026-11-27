@@ -33,3 +33,24 @@
   1. 用户确认后做首次 `git commit`，在 GitHub 建仓库并推送，Settings → Pages 选 GitHub Actions，手动运行一次工作流。
   2. 用真机按 README 安装并断网复测，把结果补进日志。
   3. 节日前几天（12/1–12/3）多跑几次抓取，留意官方改版导致解析失败。
+
+## 2026-11-27 · 第 3 轮：提交、推送、Cloudflare Pages 上线
+
+- **决定**
+  - 托管改用 Cloudflare Pages（连接 GitHub，推送 `main` 自动发布；无构建命令，输出目录 `site`，不做预览部署）。项目名 `wonderfruit-offline-map`，账号 zhangyc827@gmail.com，通过 wrangler OAuth token 调 API 创建。
+  - 删除 GitHub Pages 部署工作流，改为 `.github/workflows/update-schedule.yml`：每 6 小时抓取，节目有变化才提交；Cloudflare 随推送自动重新发布。
+  - 公开仓库：https://github.com/Korbin09/Wonderfruit-Offline-Map ；站点：https://wonderfruit-offline-map.pages.dev/
+- **修改**
+  - 修复上线后发现的严重问题：Cloudflare Pages 把 `/index.html` 308 重定向到 `/`，SW 缓存了重定向响应，导航时浏览器拒绝使用 → 断网重新打开 `ERR_FAILED`。现在只缓存 `./`，并且缓存前把响应重新包装。SW `VERSION` 升到 v3。
+  - `tests/offline-test.mjs` 支持 `SITE_URL=` 对线上站点测试（此时只靠浏览器离线模式断网）。
+  - README / CLAUDE.md 的部署说明改为 Cloudflare Pages。
+- **验证（实测）**
+  - 线上旧版（v2）离线测试：断网重新打开报 `ERR_FAILED`，问题复现。
+  - 线上新版（v3，提交 adee0d1）：`SITE_URL=https://wonderfruit-offline-map.pages.dev/` 离线测试 10/10 通过；首次访问时顶部下载提示正常出现。本地测试同样 10/10。
+  - Git 同步：推送 adee0d1 后 Cloudflare 自动部署成功（触发来源 `github:push`）。
+  - 手动运行 update-schedule 工作流：成功；官方数据从 684 增至 686 条目，自动提交 b8a9b32，Cloudflare 自动部署，线上 `counts` 已是 686/1287。
+- **未验证**：iOS / Android 真机添加到桌面并断网启动；定时触发（cron）本身尚未等到；“有新数据”横幅。
+- **下一步**
+  1. 用真机打开 https://wonderfruit-offline-map.pages.dev/ ，添加到桌面，从桌面图标联网打开一次并下载，然后断网复测，结果补进日志。
+  2. 需要自定义域名时，在 Cloudflare Pages 项目 → Custom domains 添加。
+  3. 12/1–12/3 留意定时抓取是否成功（Actions 页面出现失败就说明官方改版了）。
