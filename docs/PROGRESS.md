@@ -150,3 +150,22 @@
 **下一步**
 - 真机检查标签栏和地图手势；如官方更新地图（文件名带日期），重新下载大图跑 trace.py 并核对控制点。
 - 可继续细化步道（`trace.json` 的 `paths`），或补充厕所/医疗点等官方图标注。
+
+## 2026-11-28 · 第 7 轮：细化步道、标出厕所和医疗点
+
+**决定**
+- 厕所、医疗点用模板匹配从官方大图自动找（各取一个已知图标做模板，多尺度 + 非极大值抑制），比手点更全也可复现：厕所 15 个、医疗点 5 个，叠图目测全部对上。官方图上的 “Thai Medic” 是理疗摊位，不算医疗点。
+- 步道：手画折线加密后，沿法线 ±7 px 找“亮且不饱和”的像素（官方图上的浅色小路），平滑后简化；新增通往 Living Village / Creature Stage 的北侧步道。
+- 地图上用固定屏幕大小的符号画：蓝底 “WC”、白底红十字，不可点击，图例里加了这两项；全场缩略视图（z0）隐藏厕所。
+- 修复：标签防重叠的 `.hid` 被更具体的显示规则盖过（加 `!important`）；来源说明移到地图左上角，避免被两行图例遮住。
+
+**修改文件**：`scripts/sitemap/icons.py`（新，开发用）、`scripts/sitemap/trace.json`（`pois`、吸附后的 `paths`）、`scripts/build-basemap.mjs`（输出 `pois`）、`site/data/basemap.json`（约 32 KB）、`site/map.js`、`site/style.css`、`site/i18n/*.json`（`legendWc`、`legendMed`）、`site/sw.js`（v7）、`tests/offline-test.mjs`（新增设施检查）、README。提交 5a8b1ec，已推送。
+
+**验证**
+- 本地 offline-test 16/16、map-test 22/22；线上（v7）offline-test 16/16。
+- 截图目测浅色/深色、z1/z2：图标位置与官方图一致，标签不再互相压。
+- 未验证：设施位置是否与现场一致（只与官方图比对过）；步道吸附在树林遮挡处可能仍有十几米偏差；真机 iPhone 标签栏间距仍未测。
+
+**下一步**
+- 真机检查；官方若更新地图，重新跑 `trace.py` 和 `icons.py`（必要时调整 `icons.py` 里模板图标的位置）。
+- 可选：用同样方法标出饮水点、ATM、信息帐篷等。
