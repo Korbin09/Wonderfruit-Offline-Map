@@ -1,0 +1,4 @@
+.test-shots/
+.DS_Store
+node_modules/
+site/data/*.tmp

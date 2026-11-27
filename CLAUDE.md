@@ -1,0 +1,30 @@
+# CLAUDE.md
+
+Wonderfruit 2026 离线日程指南：轻量、开源、以手机为主的 PWA，部署在 Cloudflare Pages。
+
+## 每次新会话必须先做
+
+1. 读本文件 `CLAUDE.md`。
+2. 读进度日志 `docs/PROGRESS.md`（重点看最后一条记录的“下一步”）。
+3. 运行 `git status` 和 `git log --oneline -10`，确认工作区状态与日志一致。
+
+## 每轮结束前必须做
+
+在给出最终回复之前，向 `docs/PROGRESS.md` **末尾追加**一条记录（不要改写旧记录），包含：
+
+- 日期
+- 重要决定（以及原因）
+- 修改了哪些文件 / 功能
+- 验证结果：实际测过什么、结果如何；没测过的明确写“未验证”
+- 下一步
+
+只记后续接手需要的信息，不写过程流水账。
+
+## 项目约定
+
+- 不引入构建步骤和前端框架：静态 HTML/CSS/JS，`site/` 目录由 Cloudflare Pages 连接 GitHub 仓库自动发布（推送 `main` 即上线）。
+- 抓取脚本用 Node（无第三方依赖，Node ≥ 20），位于 `scripts/`。
+- 数据：`site/data/schedule.json`（排期 + 艺人简介 + 来源/更新时间）。抓取失败时不得覆盖上次有效数据。
+- 时间一律以泰国当地时间（Asia/Bangkok, UTC+7）的 ISO 字符串保存，带 `+07:00` 偏移；跨午夜演出按“节日日”（festival day，以早上 6:00 为分界）归组。
+- 语言包：`site/i18n/zh.json`、`site/i18n/en.json`。
+- 改动缓存资源后，提升 `site/sw.js` 里的 `VERSION`。

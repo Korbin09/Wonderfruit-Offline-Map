@@ -1,0 +1,44 @@
+# Refreshes the programme from wonderfruit.co every 6 hours (or on manual run)
+# and commits only when the programme itself changed. Cloudflare Pages is
+# connected to this repo and redeploys site/ on every push to main.
+# A failed fetch keeps the previous data and marks the run as failed.
+name: Update schedule
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'   # every 6 hours (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-schedule
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch schedule
+        run: node scripts/fetch-schedule.mjs
+
+      - name: Commit if the programme changed (ignores fetchedAt-only changes)
+        run: |
+          git show HEAD:site/data/schedule.json > /tmp/old.json || echo '{}' > /tmp/old.json
+          if node -e '
+            const f = p => { const d = JSON.parse(require("fs").readFileSync(p, "utf8")); if (d.meta) delete d.meta.fetchedAt; return JSON.stringify(d); };
+            process.exit(f("/tmp/old.json") === f("site/data/schedule.json") ? 0 : 1)'; then
+            echo "Programme unchanged; not committing."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add site/data/schedule.json
+            git commit -m "data: update schedule from wonderfruit.co"
+            git push
+          fi

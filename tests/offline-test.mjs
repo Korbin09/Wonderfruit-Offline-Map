@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+// End-to-end offline acceptance test (real browser).
+//  1. serve site/ under /Wonderfruit-Offline-Map/ (like GitHub Pages), open it online
+//  2. tap "download offline guide", wait for success, close the browser
+//  3. STOP the server and set the browser offline, reopen with the same profile
+//  4. check: list renders, language switch both ways, overnight sets,
+//     and an artist bio that was never opened before
+//
+// Playwright is NOT a project dependency. Install it anywhere and point PW_DIR at it:
+//   mkdir -p /tmp/pw && (cd /tmp/pw && npm i playwright)
+//   PW_DIR=/tmp/pw node tests/offline-test.mjs
+// Uses the installed Google Chrome (channel "chrome"); set PW_CHANNEL= to use bundled Chromium.
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(process.env.PW_DIR ? path.resolve(process.env.PW_DIR) + '/' : import.meta.url);
+const { chromium } = require('playwright');
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 8765, BASE = 'Wonderfruit-Offline-Map';
+const URL_ = `http://127.0.0.1:${PORT}/${BASE}/`;
+const OUT = process.env.SHOT_DIR || path.join(os.tmpdir(), 'wf-offline-test');
+fs.mkdirSync(OUT, { recursive: true });
+
+const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'site/data/schedule.json'), 'utf8'));
+const A = data.artists;
+// An after-midnight set (start before 06:00, festival day = previous date) with a bio.
+const late = data.sessions.find(s => s.kind === 'set' && s.start.slice(0, 10) !== s.day && A[s.a].bio.length);
+// A set that crosses midnight (starts before 00:00, ends after).
+const cross = data.sessions.find(s => s.kind === 'set' && s.overnight && s.start.slice(0, 10) === s.day && A[s.a].cats.includes('music'));
+const bioText = A[late.a].bio[0].map(r => r[0]).join('').slice(0, 40);
+
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const rowFor = (page, name) => page.locator('.row').filter({ has: page.locator('.name', { hasText: new RegExp('^' + esc(name)) }) }).first();
+const results = [];
+const check = (name, ok, extra = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  — ' + extra : ''}`); };
+
+function startServer() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wfserve-'));
+  fs.symlinkSync(path.join(ROOT, 'site'), path.join(root, BASE));
+  const p = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', root], { stdio: 'ignore' });
+  return new Promise(r => setTimeout(() => r(p), 800));
+}
+
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wfprofile-'));
+const launch = () => chromium.launchPersistentContext(profile, {
+  channel: process.env.PW_CHANNEL ?? 'chrome', headless: true,
+  viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  locale: 'zh-CN', serviceWorkers: 'allow',
+});
+
+const server = await startServer();
+let ctx = await launch();
+let page = ctx.pages()[0] || await ctx.newPage();
+
+// ---- Phase 1: online, download ----
+await page.goto(URL_);
+await page.waitForSelector('.row');
+// First visit, no reload: tap the top download prompt like a new user would.
+// The SW also pre-caches on install, so the top prompt may already have hidden itself.
+await page.waitForFunction(() => !document.querySelector('#dl-top').hidden || /已可离线使用/.test(document.querySelector('#dl-status').textContent), null, { timeout: 30000 });
+const promptShown = await page.isVisible('#dl-top');
+console.log(`info  first visit: top prompt ${promptShown ? 'shown' : 'already hidden (SW pre-cached on install)'}`);
+await page.evaluate(() => { document.querySelector('#dl-status').textContent = ''; });
+await page.click(promptShown ? '#dl-top' : '#dl');
+await page.waitForFunction(() => /已可离线使用|Ready offline/.test(document.querySelector('#dl-status').textContent), null, { timeout: 60000 });
+check('online: download completes', true, await page.textContent('#dl-status'));
+check('online: top prompt hidden after download', await page.isHidden('#dl-top'));
+await page.screenshot({ path: path.join(OUT, '1-online.png') });
+await ctx.close();
+
+// ---- Phase 2: server gone + browser offline, reopen ----
+server.kill();
+await new Promise(r => setTimeout(r, 500));
+ctx = await launch();
+await ctx.setOffline(true);
+page = ctx.pages()[0] || await ctx.newPage();
+await page.goto(URL_);
+await page.waitForSelector('.row', { timeout: 15000 });
+check('offline: reopened page renders schedule', (await page.$$('.row')).length > 0, `${(await page.$$('.row')).length} rows`);
+check('offline: zh UI', (await page.textContent('#title')).includes('离线日程'));
+
+await page.click('#lang');
+await page.waitForFunction(() => document.querySelector('#title').textContent.includes('Offline Guide'));
+check('offline: switch to English', (await page.textContent('#days')).includes('Thu'));
+await page.click('#lang');
+await page.waitForFunction(() => document.querySelector('#title').textContent.includes('离线日程'));
+check('offline: switch back to Chinese', (await page.textContent('#days')).includes('周四'));
+
+// Cross-midnight: a set that starts before midnight and ends after
+await page.click(`.days button[data-day="${cross.day}"]`);
+const crossRow = rowFor(page, A[cross.a].name);
+const crossTxt = (await crossRow.textContent()).replace(/\s+/g, ' ');
+check('offline: set crossing midnight shows end + 次日', crossTxt.includes(cross.start.slice(11, 16)) && crossTxt.includes(cross.end.slice(11, 16)) && crossTxt.includes('次日'),
+  `${A[cross.a].name}: ${crossTxt.slice(0, 60)}`);
+
+// After-midnight set listed under the previous festival day
+await page.click(`.days button[data-day="${late.day}"]`);
+const sepTxt = await page.locator('.sep').first().textContent().catch(() => '');
+const lateRow = rowFor(page, A[late.a].name);
+const lateTxt = (await lateRow.textContent()).replace(/\s+/g, ' ');
+check('offline: after-midnight set grouped under previous day', sepTxt.includes('午夜之后') && lateTxt.includes(late.start.slice(11, 16)),
+  `${A[late.a].name} ${late.start} in day ${late.day}; sep="${sepTxt}"`);
+await lateRow.scrollIntoViewIfNeeded();
+await page.screenshot({ path: path.join(OUT, '2-offline-late.png') });
+
+// Never-opened artist bio
+await lateRow.locator('.main').click();
+await page.waitForSelector('.detail .bio');
+const bio = await page.textContent('.detail .bio');
+check('offline: never-opened artist bio loads', bio.includes(bioText), `"${bioText}…"`);
+await page.screenshot({ path: path.join(OUT, '3-offline-detail.png') });
+await page.click('#lang');
+await page.waitForFunction(() => document.querySelector('.detail h3')?.textContent.includes('Sessions'));
+check('offline: detail page switches language', true);
+await page.screenshot({ path: path.join(OUT, '4-offline-detail-en.png') });
+
+await ctx.close();
+fs.rmSync(profile, { recursive: true, force: true });
+const failed = results.filter(r => !r.ok).length;
+console.log(`\n${results.length - failed}/${results.length} passed. Screenshots: ${OUT}`);
+process.exit(failed ? 1 : 0);
