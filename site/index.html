@@ -46,6 +46,7 @@
 </main>
 
 <main id="detail-view" hidden></main>
+<main id="map-view" hidden></main>
 
 <footer class="foot">
   <button id="install" class="dl alt" type="button"></button>
@@ -56,8 +57,14 @@
   <p class="small muted"><span id="disclaimer"></span> · <a href="https://github.com/Korbin09/Wonderfruit-Offline-Map" id="repo">GitHub</a></p>
 </footer>
 
+<nav id="tabs" class="tabs">
+  <a href="#" id="tab-list" data-tab="list">日程</a>
+  <a href="#map" id="tab-map" data-tab="map">地图</a>
+</nav>
+
 <dialog id="install-sheet" class="sheet"></dialog>
 
 <script src="app.js" defer></script>
+<script src="map.js" defer></script>
 </body>
 </html>

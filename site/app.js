@@ -31,7 +31,7 @@ function h(tag, attrs, ...kids) {
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
   return el;
 }
 const T = (k, vars) => {
@@ -92,6 +92,8 @@ function renderChrome() {
   $('#favs-label').textContent = T('favoritesOnly');
   $('#time-note').textContent = T('timeNote');
   $('#disclaimer').textContent = T('disclaimer');
+  $('#tab-list').textContent = T('tabSchedule');
+  $('#tab-map').textContent = T('tabMap');
   const upd = new Date(meta.fetchedAt).toLocaleString(state.lang === 'zh' ? 'zh-CN' : 'en-GB',
     { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' });
   $('#source').replaceChildren(T('source'), ': ', h('a', { href: meta.source, rel: 'noopener' }, 'wonderfruit.co'),
@@ -141,11 +143,28 @@ function filtered() {
 function starBtn(id) {
   const on = state.favs.has(id);
   return h('button', { class: 'star', type: 'button', 'aria-pressed': String(on), 'aria-label': T(on ? 'unfavorite' : 'favorite'),
-    onclick: e => { e.stopPropagation(); toggleFav(id); e.currentTarget.replaceWith(starBtn(id)); if (state.favsOnly) renderList(); } }, on ? '★' : '☆');
+    onclick: e => {
+      e.stopPropagation(); toggleFav(id); e.currentTarget.replaceWith(starBtn(id));
+      // Clash tags / next stops depend on the favourites.
+      if (!$('#list-view').hidden) renderList();
+      else if (!$('#map-view').hidden) renderMap();
+      else if (/^#a\//.test(location.hash)) renderDetail(id);
+    } }, on ? '★' : '☆');
 }
 function toggleFav(id) {
   state.favs.has(id) ? state.favs.delete(id) : state.favs.add(id);
   LS.set('favs', [...state.favs]);
+  mapState.clashes = null;
+}
+// Stage name as a button that opens the map centred on that stage.
+const venueBtn = (vid, cls = 'where') => h('button', { class: cls, type: 'button', 'data-v': vid,
+  onclick: e => { e.stopPropagation(); mapState.sel = vid; mapState.fly = true; go('#map/' + vid); } }, state.data.venues[vid].name);
+function clashTag(s) {
+  const c = clashesOf(s)[0];
+  if (!c) return null;
+  const all = clashesOf(s).map(x => state.data.artists[x.s.a].name).join(', ');
+  return h('button', { class: 'tag clash', type: 'button', title: all,
+    onclick: e => { e.stopPropagation(); go(`#cmp/${s.a}/${c.s.a}`); } }, clashLabel(c));
 }
 
 // One event card. side: 'l' | 'r' (which side of the axis it sits on).
@@ -160,8 +179,8 @@ function card(s, n, side, opts = {}) {
       h('div', { class: 'name' }, a.name),
       h('div', { class: 'when' }, timeText(s), crossesDay(s) && h('span', { class: 'tag nd' }, T('nextDay')),
         live && h('span', { class: 'tag now' }, T('now')),
-        s.kind !== 'set' && h('span', { class: 'tag' }, T('kind.' + s.kind))),
-      !opts.noVenue && v && h('div', { class: 'where' }, v.name)),
+        s.kind !== 'set' && h('span', { class: 'tag' }, T('kind.' + s.kind)), clashTag(s)),
+      !opts.noVenue && v && venueBtn(s.v)),
     starBtn(s.a));
 }
 
@@ -265,7 +284,9 @@ function renderList() {
   else if (!q && state.venue) view = proportional(items, n);
   view ||= agenda(items, n, !!q);
   $('#timeline').replaceChildren(view);
-  $('#summary').textContent = T('count', { n: items.length }) + (state.venue && !q ? ` · ${state.data.venues[state.venue]?.name || ''}` : '');
+  $('#summary').replaceChildren(T('count', { n: items.length }),
+    ...(state.venue && !q ? [` · ${state.data.venues[state.venue]?.name || ''} · `, h('a', { href: '#map/' + state.venue, id: 'summary-map',
+      onclick: () => { mapState.sel = state.venue; mapState.fly = true; } }, T('viewOnMap'))] : []));
   for (const b of $('#days').children) b.setAttribute('aria-selected', String(!q && b.dataset.day === state.day));
   $('#venues').hidden = !!q;
 }
@@ -311,7 +332,11 @@ function renderDetail(id) {
       h('b', null, dayLabel(s.day, true)),
       h('span', null, dateOf(s.start) !== s.day ? `${T('earlyOf', { date: dayLabel(dateOf(s.start), true) })} ` : '',
         timeText(s), crossesDay(s) ? ` (${T('nextDay')})` : ''),
-      h('span', { class: 'muted' }, [state.data.venues[s.v]?.name, s.kind !== 'set' && T('kind.' + s.kind)].filter(Boolean).join(' · '))))),
+      s.v && venueBtn(s.v, 'where inline'),
+      s.kind !== 'set' && h('span', { class: 'muted' }, T('kind.' + s.kind)),
+      clashesOf(s).map(c => h('span', { class: 'clash' },
+        c.maybe ? T('maybeClashWith', { name: state.data.artists[c.s.a].name }) : T('clashWith', { name: state.data.artists[c.s.a].name, n: c.min }),
+        ' ', h('a', { href: `#cmp/${id}/${c.s.a}` }, T('compare'))))))),
     bios.length ? bios : h('p', { class: 'muted' }, T('noBio')),
     h('div', { class: 'links' },
       h('a', { href: a.url, rel: 'noopener', target: '_blank' }, T('officialPage')),
@@ -320,17 +345,27 @@ function renderDetail(id) {
 
 // ---------- routing ----------
 function go(hash) { location.hash = hash; }
+// Routes: '' list · #a/<artist> · #map[/<venue>] · #cmp/<artist>/<artist>
 function route() {
-  const m = /^#a\/(\d+)/.exec(location.hash);
-  const list = $('#list-view'), detail = $('#detail-view');
-  if (m) {
-    if (!list.hidden) state.listScroll = scrollY;
-    list.hidden = true; detail.hidden = false; $('.top').classList.add('slim');
-    renderDetail(m[1]); scrollTo(0, 0);
-  } else {
-    detail.hidden = true; list.hidden = false; $('.top').classList.remove('slim');
-    scrollTo(0, state.listScroll);
-  }
+  const hash = location.hash;
+  const list = $('#list-view'), detail = $('#detail-view'), mapv = $('#map-view');
+  const wasMap = !mapv.hidden;
+  if (!list.hidden) state.listScroll = scrollY;
+  let m, page;
+  if ((m = /^#a\/(\d+)/.exec(hash))) { page = 'detail'; renderDetail(m[1]); }
+  else if ((m = /^#cmp\/(\d+)\/(\d+)/.exec(hash))) { page = 'detail'; renderCompare(m[1], m[2]); }
+  else if ((m = /^#map(?:\/(\d+))?/.exec(hash))) {
+    page = 'map';
+    const vid = m[1] && state.data.venues[m[1]] ? m[1] : '';
+    if (vid && !wasMap) mapState.fly = true; // arriving from schedule/detail: centre on it
+    mapState.sel = vid;
+  } else page = 'list';
+  list.hidden = page !== 'list'; detail.hidden = page !== 'detail'; mapv.hidden = page !== 'map';
+  $('.top').classList.toggle('slim', page !== 'list');
+  for (const a of $('#tabs').children) a.setAttribute('aria-current', String(a.dataset.tab === (page === 'map' ? 'map' : 'list')));
+  if (page === 'map') { renderMap(); if (!wasMap) scrollTo(0, 0); }
+  else if (page === 'detail') scrollTo(0, 0);
+  else scrollTo(0, state.listScroll);
 }
 
 // ---------- add to home screen ----------
@@ -406,6 +441,8 @@ async function loadData() {
     getJSON('avatars/index.json').catch(() => ({})),
   ]);
   state.data = data; state.zh = zh.bios || {}; state.avatars = av;
+  mapState.proj = null; mapState.svg = null;
+  prepTimes();
 }
 
 // ---------- boot ----------
@@ -437,7 +474,7 @@ async function boot() {
   state.day = days.includes(cur) ? cur : days[0];
 
   $('#hours').checked = state.hours;
-  $('#lang').onclick = async () => { await loadLang(state.lang === 'zh' ? 'en' : 'zh'); renderChrome(); renderList(); route(); };
+  $('#lang').onclick = async () => { await loadLang(state.lang === 'zh' ? 'en' : 'zh'); mapState.svg = null; renderChrome(); renderList(); route(); };
   $('#q').oninput = e => { state.q = e.target.value; renderList(); };
   $('#hours').onchange = e => { state.hours = e.target.checked; LS.set('hours', state.hours); renderVenues(); renderList(); };
   $('#favs').onchange = e => { state.favsOnly = e.target.checked; renderList(); };
@@ -449,6 +486,10 @@ async function boot() {
   addEventListener('hashchange', route);
 
   renderChrome(); renderList(); route();
-  setInterval(() => { if (!$('#list-view').hidden) renderList(); }, 60000); // refresh "now" marks
+  setInterval(() => { // refresh "now" marks
+    if (!$('#list-view').hidden) renderList();
+    else if (!$('#map-view').hidden && mapState.mode !== 'pick') renderMap();
+  }, 60000);
 }
-boot();
+// Run after every deferred script (map.js) has loaded.
+document.addEventListener('DOMContentLoaded', boot);

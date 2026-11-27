@@ -134,6 +134,37 @@ const order = await page.$$eval('.detail .bio', els => els.map(e => e.className)
 check('offline: detail page switches language (en above zh)', order[0] === 'bio en' && order[1] === 'bio zh', order.join(','));
 await page.screenshot({ path: path.join(OUT, '4-offline-detail-en.png') });
 
+// Map, offline: basemap drawn, and a stage that was never opened before can be tapped and viewed
+await page.click('#lang'); // back to Chinese
+await page.click('#tab-map');
+await page.waitForSelector('svg.map .mk');
+const basePaths = await page.$$eval('svg.map path', els => els.length);
+check('offline: map + OSM basemap render', basePaths > 10 && await page.locator('.attrib', { hasText: 'OpenStreetMap' }).count() > 0, `${basePaths} paths`);
+const tgt = await page.evaluate(skip => {
+  const tabs = document.querySelector('#tabs').getBoundingClientRect().top;
+  for (const m of document.querySelectorAll('svg.map .mk')) {
+    if (m.dataset.v === skip) continue;
+    const r = m.querySelector('.dot').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (y > 0 && y < tabs - 120 && document.elementFromPoint(x, y)?.closest('.mk') === m) return { v: m.dataset.v, x, y };
+  }
+}, late.v);
+if (tgt) {
+  await page.touchscreen.tap(tgt.x, tgt.y);
+  await page.waitForFunction(v => document.querySelector('#vpanel')?.dataset.v === v, tgt.v, { timeout: 5000 }).catch(() => {});
+  const ok = await page.evaluate(v => document.querySelector('#vpanel')?.dataset.v === v, tgt.v);
+  const ptxt = ok ? (await page.textContent('#vpanel')).replace(/\s+/g, ' ') : '';
+  const vSessions = data.sessions.filter(s => s.v === tgt.v);
+  const hasSet = vSessions.some(s => ptxt.includes(A[s.a]?.name));
+  check('offline: never-opened stage panel (name + programme)', ok && ptxt.includes(data.venues[tgt.v].name) && (hasSet || !vSessions.length), `${data.venues[tgt.v].name}: ${ptxt.slice(0, 80)}`);
+  await page.screenshot({ path: path.join(OUT, '5-offline-map.png') });
+} else check('offline: never-opened stage panel (name + programme)', false, 'no tappable marker');
+// Deep link straight to another stage (schedule → map path), offline
+const other = Object.keys(data.venues).find(v => v !== late.v && v !== tgt?.v && data.sessions.some(s => s.v === v && s.kind === 'set'));
+await page.goto(URL_ + '#map/' + other);
+await page.reload();
+await page.waitForFunction(v => document.querySelector('#vpanel')?.dataset.v === v, other, { timeout: 15000 }).catch(() => {});
+check('offline: reload on #map/<stage> shows that stage', (await page.textContent('#vpanel h2').catch(() => '')) === data.venues[other].name, data.venues[other].name);
+
 await ctx.close();
 fs.rmSync(profile, { recursive: true, force: true });
 const failed = results.filter(r => !r.ok).length;

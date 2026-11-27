@@ -4,7 +4,7 @@
 // Bump VERSION whenever a shell file (html/css/js/icons/i18n) changes.
 // Note: Cloudflare Pages 308-redirects /index.html -> /, so we cache './' only,
 // and never store a redirected response (browsers reject those for navigations).
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = 'wf-guide-' + VERSION;
 const IMG_CACHE = 'wf-img';
 const AV_CACHE = 'wf-avatars'; // not versioned: survives shell updates
@@ -12,8 +12,8 @@ const AV_INDEX = 'avatars/index.json';
 const IMG_MAX = 250;
 const DATA = 'data/schedule.json';
 const ASSETS = [
-  './', 'style.css', 'app.js', 'manifest.webmanifest',
-  'i18n/zh.json', 'i18n/en.json', DATA, 'data/bios-zh.json', AV_INDEX,
+  './', 'style.css', 'app.js', 'map.js', 'manifest.webmanifest',
+  'i18n/zh.json', 'i18n/en.json', DATA, 'data/bios-zh.json', 'data/basemap.json', AV_INDEX,
   'fonts/jost-latin.woff2', 'fonts/jost-latin-ext.woff2',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
@@ -165,7 +165,7 @@ self.addEventListener('fetch', e => {
     const rel = url.href.slice(self.registration.scope.length).split('?')[0];
     if (req.mode === 'navigate') {
       e.respondWith(caches.open(CACHE).then(c => c.match(abs('./'))).then(r => r || fetch(req)));
-    } else if (rel === DATA || rel.startsWith('i18n/') || rel === 'data/bios-zh.json' || rel === AV_INDEX) {
+    } else if (rel === DATA || rel.startsWith('i18n/') || rel === 'data/bios-zh.json' || rel === 'data/basemap.json' || rel === AV_INDEX) {
       e.respondWith(staleWhileRevalidate(req, rel === DATA));
     } else if (rel.startsWith('avatars/')) {
       e.respondWith(avatarCacheFirst(req));

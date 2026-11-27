@@ -10,6 +10,10 @@ An unofficial, open-source, offline-first schedule for Wonderfruit 2026. Chinese
 - 跨午夜演出：凌晨 6 点前开始的场次归入前一晚，并标注“次日 / 凌晨”
 - 艺人/活动简介中英对照：中文界面中文在上、英文原文在下，英文界面反之（中文为非官方翻译）
 - “下载离线指南”：缓存页面、完整排期、中英简介、头像、字体和语言包（约 2.5 MB）。大图仅在联网查看过后才离线可用
+- 地图页（底部“地图”标签）：舞台位置取自官网地图数据，底图为 OpenStreetMap 矢量摘录（ODbL，离线可用）
+  - 日程里点舞台名 → 地图居中并高亮该舞台；地图上点舞台 → 当前艺人、剩余时间、下一场和简介，可跳回该舞台日程
+  - “现在 / 30 分钟后 / 选时间”切换，按曼谷时间显示各舞台状态，处理跨午夜、舞台空档和结束时间未公布
+  - “只看我的下一站”：高亮还赶得上的收藏场次及所在舞台（按顺序编号连线）；收藏撞场显示实际重叠分钟，可并排对比两位艺人的简介
 - 页面底部“保存到手机桌面”按钮（Android 直接弹出安装，iPhone 显示操作步骤）
 
 数据来自官方网站 [wonderfruit.co/directory](https://www.wonderfruit.co/directory)。排期以官方为准；内容版权归 Wonderfruit 所有，代码采用 MIT 许可。
@@ -31,6 +35,10 @@ ANTHROPIC_API_KEY=… node scripts/translate-bios.mjs api   # 用 Claude API 翻
 ```
 
 中文简介存在 `site/data/bios-zh.json`，按英文原文的哈希记录；官方改了简介就会被判为过期、重新翻译。没有翻译的条目只显示英文。也可以 `export` 导出待译文件、手动/用其他工具翻译后 `merge` 合并。在 GitHub 仓库 Secrets 里加 `ANTHROPIC_API_KEY`，定时任务就会自动翻译新简介。
+
+舞台坐标随排期一起抓取（官网地图的中心点/多边形，存于 `venues[*].lat/lon/poly`，`geo: "official"`）。官网缺坐标的舞台可在 `scripts/venue-geo-manual.json` 里手动补（`{"<venueId>": {"lat":…, "lon":…}}`，仅在官方缺失时生效，标记为 `manual`），未核实前请勿填写猜测值。
+
+底图很少需要更新：`node scripts/build-basemap.mjs`（查询 Overpass API；失败保留旧文件，也可传入保存好的 Overpass JSON 路径）生成 `site/data/basemap.json`（约 13 KB）。底图数据 © OpenStreetMap contributors，ODbL 1.0；页面地图右下角有署名。不缓存任何地图瓦片。
 
 写入 `site/data/schedule.json`，其中 `meta` 记录来源网址、抓取时间 `fetchedAt` 和官方内容最后修改时间 `sourceUpdatedAt`。抓取或校验失败（页面结构变化、数据量骤减超过一半等）时不覆盖旧文件，并以非零状态退出。已打开过的手机会在下次联网时自动拿到新数据。
 
@@ -54,7 +62,9 @@ ANTHROPIC_API_KEY=… node scripts/translate-bios.mjs api   # 用 Claude API 翻
 
 ```bash
 mkdir -p /tmp/pw && (cd /tmp/pw && npm i playwright)
-PW_DIR=/tmp/pw node tests/offline-test.mjs
+PW_DIR=/tmp/pw node tests/offline-test.mjs   # 含断网后打开地图、点从未打开过的舞台
+PW_DIR=/tmp/pw node tests/map-test.mjs       # 地图⇄日程互跳、跨午夜、空档、未公布结束时间、收藏撞场（假时钟）
+SITE_URL=https://wonderfruit-offline-map.pages.dev/ PW_DIR=/tmp/pw node tests/offline-test.mjs   # 测线上
 ```
 
 ## 结构
@@ -63,9 +73,12 @@ PW_DIR=/tmp/pw node tests/offline-test.mjs
 scripts/fetch-schedule.mjs   抓取官方排期 → site/data/schedule.json
 scripts/fetch-avatars.mjs    头像缩略图 → site/avatars/
 scripts/translate-bios.mjs   中文简介 → site/data/bios-zh.json
+scripts/build-basemap.mjs    OSM 底图摘录 → site/data/basemap.json
+scripts/venue-geo-manual.json 手动补的舞台坐标（仅官方缺失时）
 scripts/make-icons.mjs       生成 PNG 图标
-site/                        静态站点（index.html、app.js、style.css、sw.js、i18n/、data/、avatars/、fonts/ 内置 Jost 字体，OFL 许可）
+site/                        静态站点（index.html、app.js、map.js（地图/现在/下一站/撞场对比）、style.css、sw.js、i18n/、data/、avatars/、fonts/ 内置 Jost 字体，OFL 许可）
 tests/offline-test.mjs       离线端到端测试
+tests/map-test.mjs           地图功能端到端测试
 docs/PROGRESS.md             开发日志
 ```
 

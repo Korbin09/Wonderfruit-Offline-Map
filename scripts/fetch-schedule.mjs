@@ -159,6 +159,30 @@ function venueGroup(fullSlug) {
   return '';
 }
 
+// Venue map position from the official website's own map data (Storyblok
+// venue block: center + polygon). Anything outside the festival area is ignored.
+// scripts/venue-geo-manual.json can supply positions the website lacks:
+// { "<venueId>": { "lat": 12.9, "lon": 101.0, "note": "..." } } — official data wins.
+const AREA = { lat: [12.88, 12.92], lon: [100.98, 101.03] };
+const inArea = (lat, lon) => lat >= AREA.lat[0] && lat <= AREA.lat[1] && lon >= AREA.lon[0] && lon <= AREA.lon[1];
+const r6 = x => Math.round(x * 1e6) / 1e6;
+function venueGeo(v) {
+  const g = (v.content?.venue || [])[0];
+  const lat = parseFloat(g?.center_latitude), lon = parseFloat(g?.center_longitude);
+  if (!inArea(lat, lon)) return {};
+  const poly = (g.polygon_points || []).map(p => [r6(parseFloat(p.latitude)), r6(parseFloat(p.longitude))]).filter(([a, b]) => inArea(a, b));
+  return { lat: r6(lat), lon: r6(lon), ...(poly.length >= 3 ? { poly } : {}), geo: 'official' };
+}
+function applyManualGeo(venues) {
+  let manual = {};
+  try { manual = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/venue-geo-manual.json'), 'utf8')); } catch {}
+  for (const [id, m] of Object.entries(manual)) {
+    const v = venues[id];
+    if (!v || v.geo || !inArea(+m.lat, +m.lon)) continue;
+    Object.assign(v, { lat: r6(+m.lat), lon: r6(+m.lon), geo: 'manual' });
+  }
+}
+
 function build(artistsData) {
   const artists = {}, venues = {}, sessions = [];
   for (const a of artistsData) {
@@ -189,7 +213,7 @@ function build(artistsData) {
       let vid = '';
       if (v && typeof v === 'object' && v.name) {
         vid = String(v.id);
-        venues[vid] ||= { name: v.name.trim(), group: venueGroup(v.full_slug) };
+        venues[vid] ||= { name: v.name.trim(), group: venueGroup(v.full_slug), ...venueGeo(v) };
       }
       sessions.push({
         a: id, v: vid, start: t.start, end: t.end, day: t.day,
@@ -203,6 +227,7 @@ function build(artistsData) {
   // Drop duplicate rows (same artist, venue, start, end)
   const seen = new Set();
   const uniq = sessions.filter(s => { const k = [s.a, s.v, s.start, s.end].join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
+  applyManualGeo(venues);
   return { artists, venues, sessions: uniq };
 }
 
