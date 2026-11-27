@@ -130,3 +130,23 @@
   1. 真机打开线上站，测地图拖动/缩放、点舞台、下一站，确认标签栏附近的舞台好点；必要时给地图底部留出余量。
   2. 现场如发现位置偏差，在 `scripts/venue-geo-manual.json` 中补充（目前只对官方缺失的舞台生效；如需覆盖官方坐标，要改 `applyManualGeo`）。
   3. 节日期间（12/3–12/7）留意定时抓取；可以偶尔重跑 `node scripts/build-basemap.mjs` 更新底图。
+
+## 2026-11-28 · 第 6 轮：地图按官方地图重绘、简介跟随语言、底部标签栏
+
+**决定**
+- 底图放弃 OSM，改为参照官方节日地图（https://wonderfruit.co/2026/map ，大图 Map-2026-for-WEB-Nov9.jpg）简化重绘：用户认为原地图太抽象，选择“官方节日地图（参照重画）”。陆地/湖/树林/道路停车场由 OpenCV 自动描边（`scripts/sitemap/trace.py`，开发用，不进项目依赖），步道、露营区、出入口和 35 个舞台控制点为手工标注（`scripts/sitemap/trace.json`，1600 px 宽像素坐标）。
+- 配准：`build-basemap.mjs` 用控制点对照官网舞台经纬度做最小二乘仿射（RMS 13.8 m，最大 30 m），再加高斯加权残差的局部校正（RMS 7.5 m），让舞台标记落在官方图上对应位置；舞台坐标本身仍是官网数据，不被改动。
+- 舞台分级：set ≥ 11 场为主舞台（总是显示名字），set ≥ 4 或场次 ≥ 20 为二级（放大显示），其余小圆点；标签做近似碰撞隐藏（选中/下一站 > 演出中 > 主舞台 > 其他）。舞台多边形只在选中时显示。名称去掉赞助/作者/泰文后缀。
+- 简介跟随界面语言：中文界面显示中文 + 折叠的“查看英文原文”，无译文时显示英文；英文界面只显示英文。撞场对比页去掉了单独的语言切换。
+- 底部标签栏改为悬浮胶囊（高 2.6rem），独立 PWA 模式下离底至少 22px 避开 iPhone 主屏指示条（未用 viewport-fit=cover，safe-area 为 0，所以用固定间距）。
+
+**修改文件**：`scripts/sitemap/trace.py`、`scripts/sitemap/trace.json`（新）、`scripts/build-basemap.mjs`（重写）、`site/data/basemap.json`（约 30 KB）、`site/map.js`、`site/app.js`（`bioView`）、`site/style.css`、`site/i18n/*.json`（`mapSrc`、`showOriginal`、`geoNote`，删 `osm`）、`site/sw.js`（v6）、`tests/offline-test.mjs`、`tests/map-test.mjs`、README、CLAUDE.md。提交 cef43cf，已推送。
+
+**验证**
+- 本地 map-test 22/22、offline-test 15/15；线上（v6）offline-test 15/15。
+- 截图目测：地图浅色/深色、缩放各级、简介页、标签栏（Playwright 390×844）。
+- 未验证：真机 iPhone 主屏 PWA 下标签栏与主屏指示条的实际间距；手工步道走向只与官方图大致吻合（误差约十几到几十米），未实地核对；官方地图重绘的授权（已注明来源与版权归属，未取得官方许可）。
+
+**下一步**
+- 真机检查标签栏和地图手势；如官方更新地图（文件名带日期），重新下载大图跑 trace.py 并核对控制点。
+- 可继续细化步道（`trace.json` 的 `paths`），或补充厕所/医疗点等官方图标注。
