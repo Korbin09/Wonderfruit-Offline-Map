@@ -192,3 +192,23 @@
   - 深色模式下新符号的观感未逐一查看。
   - 设施位置只和官方地图对照过，未实地核实。
 - 下一步：可考虑把代币/现金点（฿）也标上；ATM 和信息帐篷在主入口处有轻微重叠，可加一点偏移。
+
+## 2026-11-28 · 第 9 轮：接入 GA4（经 GTM）
+
+- 决定：
+  - 只放 GTM 代码（GTM-53VLJSLD），不再单独放 gtag.js。原因：已发布的 GTM 容器里已经有 GA4 Google 代码 G-FGF01HX8ZP（下载 gtm.js 确认过），再单独放会重复计数。
+  - 代码在 `<head>` 最前面，但 `localhost`/127.0.0.1 和自动化浏览器（`navigator.webdriver`）里不加载。原因：本地预览和 Playwright 测试（包括跑线上的测试）不应该算成访问量。
+  - 不加 `<noscript>` iframe，因为整个站离不开 JS。
+  - sw.js 不拦截跨域的 GTM/GA 请求，所以断网时这些请求只是失败，不影响页面。
+  - 没有加 Cookie 同意弹窗。如需面向欧盟等地区合规，可以在 GTM 里配置 Consent Mode 或另行处理。
+- 文件：
+  - `site/index.html`：加入 GTM 代码。
+  - `site/sw.js`：VERSION 升到 v9。
+  - `README.md`：加了一段统计说明。
+- 验证：
+  - 本地 offline-test 16/16，map-test 22/22。
+  - 线上 v9 后 offline-test 16/16。
+  - 线上用伪装成非自动化的浏览器打开首页：gtm.js 返回 200，发出 1 条 GA4 请求（tid=G-FGF01HX8ZP，page_view）；这条请求被拦截，没有计入统计。
+  - GA4 后台实时报告未查看，未验证。
+  - 切换 `#map` 等哈希路由时是否算成新的页面浏览，取决于 GA4 增强型衡量设置，未验证。
+- 下一步：在 GA4 实时报告里确认能看到访问；如果需要统计“下载离线指南”“打开地图”等操作，可以在 app.js 里用 `dataLayer.push({event:…})` 发事件，再在 GTM 里配置对应的 GA4 事件代码。
