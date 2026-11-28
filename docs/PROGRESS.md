@@ -169,3 +169,26 @@
 **下一步**
 - 真机检查；官方若更新地图，重新跑 `trace.py` 和 `icons.py`（必要时调整 `icons.py` 里模板图标的位置）。
 - 可选：用同样方法标出饮水点、ATM、信息帐篷等。
+
+## 2026-11-28 · 第 8 轮：饮水点、ATM、信息帐篷
+
+- 决定：
+  - 三类新设施和厕所/医疗点用同一套方法：`icons.py` 在官方大图上做模板匹配找出来。阈值 0.75，结果 11 个饮水点、3 台 ATM、1 个信息帐篷，叠图逐个核对过。降到 0.55 也没有漏检的饮水点和 ATM；信息帐篷在低阈值下多出的两个候选是误检。
+  - 官方图上的“฿”图标（代币/现金点）用户没提，没有标。
+  - 地图内的状态图例原本就有两行，再加设施会挤占地图，所以把设施图例移到地图下方，单独一行（`.fkey`，用和地图上一样的 SVG 小符号）。
+  - 显示规则：缩到最小（z0）时隐藏厕所和饮水点，ATM、信息帐篷、医疗点一直显示。
+- 文件：
+  - `scripts/sitemap/icons.py`：新增 water/atm/info 种子；`scripts/sitemap/trace.json` 的 pois。
+  - `site/data/basemap.json`：共 35 个设施。
+  - `site/map.js`：`POI_SYM`/`POI_KEY` 按种类画符号；新增 `facilityKey()`。
+  - `site/style.css`：新增 `.poi-water/.poi-atm/.poi-info` 和 `.fkey`。
+  - `site/i18n/*.json`：新增 legendWater/legendAtm/legendInfo。
+  - `site/sw.js`：VERSION 升到 v8。
+  - README；`tests/offline-test.mjs` 的设施检查（各类数量 + 图例 5 项）。
+- 验证：
+  - 本地 offline-test 16/16，map-test 22/22。
+  - 线上确认 v8 后跑 offline-test 16/16。
+  - 截图检查过浅色模式各缩放级别。
+  - 深色模式下新符号的观感未逐一查看。
+  - 设施位置只和官方地图对照过，未实地核实。
+- 下一步：可考虑把代币/现金点（฿）也标上；ATM 和信息帐篷在主入口处有轻微重叠，可加一点偏移。
