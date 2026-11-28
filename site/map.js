@@ -162,6 +162,16 @@ function venueTiers() {
   return id => (sets[id] || 0) >= 11 ? 1 : (sets[id] || 0) >= 4 || (all[id] || 0) >= 20 ? 2 : 3;
 }
 
+// Facility symbols (drawn at r≈7 CSS px). Order = legend order.
+const POI_SYM = {
+  wc: () => [sv('circle', { r: 7 }), sv('text', { y: 2.4 }, 'WC')],
+  med: () => [sv('circle', { r: 7 }), sv('path', { d: 'M-1.6-4.5h3.2v2.9h2.9v3.2h-2.9v2.9h-3.2v-2.9h-2.9v-3.2h2.9z' })],
+  water: () => [sv('circle', { r: 6.5 }), sv('path', { d: 'M0-4.2C1.6-1.8 3-.4 3 1.3A3 3 0 0 1-3 1.3C-3-.4-1.6-1.8 0-4.2z' })],
+  atm: () => [sv('circle', { r: 7.5 }), sv('text', { y: 1.9 }, 'ATM')],
+  info: () => [sv('circle', { r: 7 }), sv('text', { y: 3.2 }, 'i')],
+};
+const POI_KEY = { wc: 'legendWc', med: 'legendMed', water: 'legendWater', atm: 'legendAtm', info: 'legendInfo' };
+
 function buildSvg() {
   const { P } = projection();
   const bm = mapState.base?.features || [];
@@ -176,13 +186,12 @@ function buildSvg() {
     place(f.k, f.en, f.zh, xs.reduce((a, b) => a + b) / xs.length, ys.reduce((a, b) => a + b) / ys.length);
   }
   for (const l of mapState.base?.labels || []) place(l.k, l.en, l.zh, ...l.at);
-  // Toilets / first aid from the official map: small fixed-size symbols, not tappable.
+  // Facilities from the official map: small fixed-size symbols, not tappable.
   const pois = sv('g', { class: 'pois' });
   for (const p of mapState.base?.pois || []) {
+    if (!POI_SYM[p.k]) continue;
     const [x, y] = P(...p.at);
-    pois.append(p.k === 'med'
-      ? sv('g', { class: 'poi poi-med', 'data-x': x, 'data-y': y }, sv('circle', { r: 7 }), sv('path', { d: 'M-1.6-4.5h3.2v2.9h2.9v3.2h-2.9v2.9h-3.2v-2.9h-2.9v-3.2h2.9z' }))
-      : sv('g', { class: 'poi poi-wc', 'data-x': x, 'data-y': y }, sv('circle', { r: 7 }), sv('text', { y: 2.4 }, 'WC')));
+    pois.append(sv('g', { class: 'poi poi-' + p.k, 'data-x': x, 'data-y': y }, POI_SYM[p.k]()));
   }
   const tier = venueTiers();
   const polys = sv('g', { class: 'vpolys' });
@@ -471,6 +480,7 @@ async function renderMap() {
   view.querySelector('.legend').replaceWith(legend());
   view.querySelector('.ctlwrap').replaceChildren(timeControls(t));
   view.querySelector('.below').replaceChildren(
+    facilityKey(),
     mapState.sel ? venuePanel(mapState.sel, t) : h('p', { class: 'small muted tapnote' }, T('tapStage')),
     mapState.mine ? myNextList(t, items, stops) : onNowList(t),
     h('p', { class: 'small muted geo-note' }, T('geoNote')));
@@ -495,9 +505,14 @@ function legend() {
       h('span', null, h('i', { class: 'lg live' }), T('legendLive')),
       h('span', null, h('i', { class: 'lg open' }), T('legendOpen')),
       h('span', null, h('i', { class: 'lg idle' }), T('legendIdle')),
-      mapState.mine && h('span', null, h('i', { class: 'lg stop' }), T('legendStop')),
-      mapState.base?.pois?.length && h('span', null, h('i', { class: 'lg wc' }, 'WC'), T('legendWc')),
-      mapState.base?.pois?.length && h('span', null, h('i', { class: 'lg med' }), T('legendMed')));
+      mapState.mine && h('span', null, h('i', { class: 'lg stop' }), T('legendStop')));
+}
+// Facility key under the map: tiny SVG copies of the map symbols.
+function facilityKey() {
+  const have = new Set((mapState.base?.pois || []).map(p => p.k));
+  const ks = Object.keys(POI_SYM).filter(k => have.has(k));
+  return ks.length ? h('div', { class: 'fkey' }, ks.map(k => h('span', null,
+    sv('svg', { class: 'poi-' + k, viewBox: '-8 -8 16 16', width: 16, height: 16, 'aria-hidden': 'true' }, POI_SYM[k]()), T(POI_KEY[k])))) : null;
 }
 
 // ---------- clash comparison ----------

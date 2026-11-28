@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dev-only helper: find toilet and first-aid icons on the official map, and snap
+"""Dev-only helper: find toilet, first-aid, water refill, ATM and info icons on the official map, and snap
 the hand-drawn walkways onto the pale paths of the artwork.
 
   python3 scripts/sitemap/icons.py /tmp/official.jpg            # rewrites "pois"
@@ -20,7 +20,8 @@ im = cv2.resize(im, (W, round(im.shape[0] * W / im.shape[1])), interpolation=cv2
 d = json.loads(OUT.read_text())
 
 # one known instance of each icon (1600-px space) and half-size at work resolution
-SEED = {'wc': ((919.5, 423), 11, 0.75), 'med': ((1123, 510), 13, 0.8)}
+SEED = {'wc': ((919.5, 423), 11, 0.75), 'med': ((1123, 510), 13, 0.8),
+        'water': ((996, 534), 9, 0.75), 'atm': ((1142.5, 450.5), 11, 0.75), 'info': ((712.5, 709.7), 11, 0.75)}
 pois = []
 for k, ((x, y), r, thr) in SEED.items():
     X, Y = round(x * 2), round(y * 2)

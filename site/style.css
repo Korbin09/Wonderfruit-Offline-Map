@@ -310,7 +310,16 @@ svg.map .mk .lbl.hid { display: none !important; }
 .poi-wc text { font-size: 6.5px; font-weight: 700; fill: #fff; text-anchor: middle; letter-spacing: -.02em; }
 .poi-med circle { fill: #fff; stroke: #d0343a; stroke-width: 1.4; }
 .poi-med path { fill: #d0343a; }
-svg.map[data-z="0"] .poi-wc { display: none; }
+.poi-water circle { fill: #3ba7dd; stroke: #fff; stroke-width: 1.2; }
+.poi-water path { fill: #fff; }
+.poi-atm circle { fill: #ef8a17; stroke: #fff; stroke-width: 1.2; }
+.poi-atm text { font-size: 5px; font-weight: 700; fill: #fff; text-anchor: middle; letter-spacing: -.03em; }
+.poi-info circle { fill: #fff; stroke: #333; stroke-width: 1.3; }
+.poi-info text { font-size: 9px; font-weight: 700; fill: #222; text-anchor: middle; font-family: Georgia, serif; }
+svg.map[data-z="0"] .poi-wc, svg.map[data-z="0"] .poi-water { display: none; }
+.fkey { display: flex; flex-wrap: wrap; gap: .25rem .8rem; font-size: .78rem; color: var(--muted); margin: .45rem .2rem 0; }
+.fkey span { display: inline-flex; align-items: center; gap: .25rem; }
+.fkey svg { flex: none; overflow: visible; }
 svg.map.mine .poi { opacity: .45; }
 svg.map.mine .mk:not(.stop):not(.sel) { opacity: .3; }
 
@@ -367,7 +376,3 @@ svg.map.mine .mk:not(.stop):not(.sel) { opacity: .3; }
 .ccol .where { font-size: .8rem; color: var(--muted); }
 .ccol .bio { padding: .1rem .6rem .2rem; font-size: .86rem; }
 .ccol .bio h3 { font-size: .8rem; }
-.lg.wc { width: auto; height: auto; padding: 0 .18rem; border-radius: .4rem; background: #2c4b8e; border-color: #2c4b8e; color: #fff;
-  font-size: .5rem; font-weight: 700; font-style: normal; line-height: .72rem; vertical-align: 0; }
-.lg.med { width: .75rem; height: .75rem; border-color: #d0343a; vertical-align: -2px;
-  background: linear-gradient(#d0343a, #d0343a) center / 62% 24% no-repeat, linear-gradient(#d0343a, #d0343a) center / 24% 62% no-repeat, #fff; }
