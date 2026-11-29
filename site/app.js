@@ -82,7 +82,9 @@ function avatar(id, cls = 'av') {
 // ---------- static chrome ----------
 function renderChrome() {
   const { meta } = state.data;
-  document.title = T('title');
+  document.title = T('docTitle');
+  $('#about').replaceChildren(h('h2', null, T('aboutTitle')), ...T('about').map(t => h('p', null, t)),
+    ...T('faq').map(([q, a]) => h('details', null, h('summary', null, q), h('p', null, a))));
   $('#title').textContent = T('title');
   $('#lang').textContent = T('langSwitch');
   $('#lang').setAttribute('aria-label', T('langSwitchLabel'));

@@ -352,3 +352,33 @@
   - 本地 offline-test 18/18，map-test 25/25。
   - 未验证：真机。
 - 下一步：同第 14 轮。
+
+## 2026-11-30 · 第 16 轮：删页脚 GitHub 链接 + SEO
+
+- 决定：
+  - 页脚的 GitHub 链接暂时删除，免责声明保留。README 里的仓库说明不变。
+  - SEO 以英文为主、中文为辅。原因：目标关键词是 “wonderfruit timetable” 一类英文词，而且 Googlebot 用 en-US 渲染，app 会切到英文界面。
+    - `<html lang>` 默认改为 en，JS 仍按界面语言改写。
+    - 静态 `<title>` / description / keywords 中英混合。
+    - JS 设置的 `document.title` 改用新键 `docTitle`（en：“Wonderfruit 2026 Timetable & Offline Map · Set Times, Lineup Schedule”）。
+    - 英文 h1 从 “Offline Guide” 改为 “Wonderfruit 2026 Timetable”，中文 h1 不变。
+  - `index.html` 新增：canonical、robots meta、Open Graph 和 Twitter 卡片（图用 icon-512，暂时没有专门的 1200×630 分享图）、JSON-LD。JSON-LD 包含 WebSite、WebApplication（about 指向 Wonderfruit 2026 Event：12/3–12/7，The Fields at Siam Country Club, Pattaya）和 FAQPage（3 问），FAQ 内容和页面上可见的 FAQ 一致。
+  - 页脚新增 `#about`：“关于本站”（标题 + 3 段说明用途：时间表、离线地图、离线用法、数据来源）和 3 条 FAQ。静态 HTML 是英文，供不跑 JS 的爬虫读取；app.js 按界面语言用 i18n 键 `aboutTitle` / `about` / `faq` 重新渲染。
+  - 新增 `site/robots.txt` 和 `site/sitemap.xml`，域名写死为 wonderfruit-offline-map.pages.dev。
+  - manifest 的 name / description 加入关键词。
+  - 页脚底部留白加到 5.5rem，避免最后一条 FAQ 被浮动的标签栏挡住。
+- 文件：
+  - `site/index.html`、`site/app.js`（docTitle、#about 渲染）、`site/style.css`（`.about`、`.foot` 底部留白）。
+  - `site/i18n/en.json` 和 `site/i18n/zh.json`（docTitle、aboutTitle、about、faq；en 的 title 改了）。
+  - `site/manifest.webmanifest`、`site/robots.txt`、`site/sitemap.xml`、`site/sw.js` 升到 v16。
+  - `tests/offline-test.mjs`：切到英文的断言改为匹配 “Timetable”。
+  - README。
+- 验证：
+  - 本地 offline-test 18/18，map-test 25/25。
+  - JSON-LD 能被 JSON.parse 解析。
+  - en-US 和 zh-CN 两种浏览器语言下，标题、h1、关于区块语言都正确，页面上没有 github 链接，没有 JS 报错。
+  - 中文页脚截图正常。
+  - 未验证：Google Rich Results Test / Search Console（需要用户自己提交 sitemap）。
+- 下一步：
+  - 用户在 Google Search Console 验证站点并提交 sitemap.xml；百度可以另外提交。
+  - 可选：做一张 1200×630 的分享图；绑定自定义域名后同步改 canonical、og:url、robots 和 sitemap。

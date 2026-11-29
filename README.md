@@ -17,6 +17,8 @@ An unofficial, open-source, offline-first schedule for Wonderfruit 2026. Chinese
   - “只看我的下一站”：高亮还赶得上的收藏场次及所在舞台（按顺序编号连线）；收藏撞场显示实际重叠分钟，可并排对比两位艺人的简介
 - 页面底部“保存到手机桌面”按钮（Android 直接弹出安装，iPhone 显示操作步骤）
 
+SEO：`index.html` 里有标题/描述/关键词（Wonderfruit timetable、schedule、set times、lineup、offline map 等）、canonical、Open Graph、JSON-LD（WebSite + WebApplication + FAQPage），页脚有可被抓取的“关于本站 + 常见问题”（随界面语言切换，静态 HTML 为英文）；`site/robots.txt` 和 `site/sitemap.xml` 指向 https://wonderfruit-offline-map.pages.dev/ ，换自定义域名时要一起改。
+
 网站用 Google Tag Manager（GTM-53VLJSLD）加载 GA4（G-FGF01HX8ZP）统计访问量；本地预览和自动化测试中不加载，断网时也不影响使用。
 
 数据来自官方网站 [wonderfruit.co/directory](https://www.wonderfruit.co/directory)。排期以官方为准；内容版权归 Wonderfruit 所有，代码采用 MIT 许可。

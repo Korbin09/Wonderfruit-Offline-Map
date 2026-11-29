@@ -1,5 +1,5 @@
 {
-  "title": "Wonderfruit 2026 Offline Guide",
+  "title": "Wonderfruit 2026 Timetable",
   "short": "WF Guide",
   "langSwitch": "中文",
   "langSwitchLabel": "切换到中文",
@@ -135,5 +135,26 @@
   "compare": "Compare",
   "compareTitle": "Clash comparison",
   "overlapMin": "{n} min overlap",
-  "noOverlap": "These sets don't overlap."
+  "noOverlap": "These sets don't overlap.",
+  "docTitle": "Wonderfruit 2026 Timetable & Offline Map · Set Times, Lineup Schedule",
+  "aboutTitle": "Wonderfruit 2026 timetable & offline map",
+  "about": [
+    "An unofficial, free guide to Wonderfruit 2026 (3–7 December 2026, The Fields at Siam Country Club, Pattaya, Thailand): the full timetable with set times for every stage — music, wellness, workshops, talks, art, food & drink and family — plus an offline festival map.",
+    "Download it once and it keeps working without signal on site: see who is playing now, browse the lineup schedule by day or by stage, scan the stage × time grid, star sets to build your own plan with clash alerts, and find stages, toilets, first aid, water refill points, ATMs and the info tent on the map.",
+    "Schedule data is synced from the official wonderfruit.co directory several times a day. All times are Thailand local time (UTC+7)."
+  ],
+  "faq": [
+    [
+      "Does the Wonderfruit 2026 timetable work offline?",
+      "Yes. Open the site once while online and tap “Download offline guide” (about 2.5 MB). The timetable, artist info and the festival map then work without signal or in airplane mode. Add it to your home screen for one-tap access."
+    ],
+    [
+      "Is this the official Wonderfruit app?",
+      "No. It is an independent, unofficial project with no affiliation to Wonderfruit. Schedule data comes from the official wonderfruit.co website; always check official announcements."
+    ],
+    [
+      "Where can I find the Wonderfruit 2026 map?",
+      "Tap “Map” at the bottom of the page. It shows every stage with who is on now and what is next, plus toilets, first aid, water refill points, ATMs and the info tent, and it works offline."
+    ]
+  ]
 }

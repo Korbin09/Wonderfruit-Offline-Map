@@ -241,8 +241,13 @@ details.orig .bio { margin-top: .3rem; background: transparent; }
 .links a { border: 1px solid var(--axis); border-radius: 999px; padding: .2rem .8rem; text-decoration: none; font-size: .85rem; }
 
 /* ---------- footer ---------- */
-.foot { padding: 1.2rem 1rem 2.5rem; border-top: 1px solid var(--line); text-align: center; display: flex; flex-direction: column; align-items: center; }
+.foot { padding: 1.2rem 1rem 5.5rem; border-top: 1px solid var(--line); text-align: center; display: flex; flex-direction: column; align-items: center; }
 .foot p { margin: .5rem 0 0; }
+.about { max-width: 40rem; margin-top: 1.4rem; text-align: left; font-size: .82rem; color: var(--muted); line-height: 1.55; }
+.about h2 { font-size: .95rem; margin: 0 0 .3rem; color: var(--sage-dd); }
+.about details { margin-top: .45rem; }
+.about summary { cursor: pointer; color: var(--ink); font-weight: 500; }
+.about details p { margin: .25rem 0 0; }
 .dl { width: 100%; max-width: 24rem; padding: .8rem; border-radius: .9rem; border: 0; background: var(--sage-dd); color: var(--bg);
   font-weight: 600; cursor: pointer; margin-top: .5rem; font-size: 1rem; }
 .dl.alt { background: var(--sage); color: var(--on-sage); }

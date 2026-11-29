@@ -4,7 +4,7 @@
 // Bump VERSION whenever a shell file (html/css/js/icons/i18n) changes.
 // Note: Cloudflare Pages 308-redirects /index.html -> /, so we cache './' only,
 // and never store a redirected response (browsers reject those for navigations).
-const VERSION = 'v15';
+const VERSION = 'v16';
 const CACHE = 'wf-guide-' + VERSION;
 const IMG_CACHE = 'wf-img';
 const AV_CACHE = 'wf-avatars'; // not versioned: survives shell updates

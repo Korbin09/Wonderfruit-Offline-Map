@@ -91,7 +91,7 @@ check('offline: avatars load from cache', av[0] > 0 && av[1] > 0, `${av[1]} load
 check('offline: zh UI', (await page.textContent('#title')).includes('离线日程'));
 
 await page.click('#lang');
-await page.waitForFunction(() => document.querySelector('#title').textContent.includes('Offline Guide'));
+await page.waitForFunction(() => document.querySelector('#title').textContent.includes('Timetable'));
 check('offline: switch to English', (await page.textContent('#days')).includes('Thu'));
 await page.click('#lang');
 await page.waitForFunction(() => document.querySelector('#title').textContent.includes('离线日程'));
