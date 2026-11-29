@@ -57,6 +57,8 @@
   "bioZhNote": "非官方翻译，仅供参考",
   "bioEn": "英文原文",
   "showOriginal": "查看英文原文",
+  "overlapN": "{n} 项时间重叠",
+  "nowAt": "现在 {t}",
   "gap": "· · ·",
   "midnight": "午夜 0:00",
   "install": "📲 保存到手机桌面",

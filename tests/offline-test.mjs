@@ -115,11 +115,11 @@ await lateRow.scrollIntoViewIfNeeded();
 await page.screenshot({ path: path.join(OUT, '2-offline-late.png') });
 
 // Never-opened artist bio
-// Single-stage proportional timeline, offline
+// Single-stage list, offline
 const venueName = data.venues[late.v]?.name;
 if (venueName) {
   await page.click(`#venues button:text-is("${venueName}")`);
-  await page.waitForSelector('.tl.prop .card, .tl.agenda .card');
+  await page.waitForSelector('.slist .card, .tl.agenda .card');
   check('offline: single-stage timeline renders', await rowFor(page, A[late.a].name).count() > 0, venueName);
   await page.screenshot({ path: path.join(OUT, '2b-offline-stage.png') });
 }

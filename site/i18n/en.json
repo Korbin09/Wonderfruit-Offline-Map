@@ -57,6 +57,8 @@
   "bioZhNote": "unofficial translation",
   "bioEn": "About",
   "showOriginal": "Original (English)",
+  "overlapN": "{n} overlapping",
+  "nowAt": "Now {t}",
   "gap": "· · ·",
   "midnight": "Midnight",
   "install": "📲 Add to Home Screen",

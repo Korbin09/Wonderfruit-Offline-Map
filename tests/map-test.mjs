@@ -122,7 +122,7 @@ await page.waitForFunction(() => document.querySelector('.tline').textContent.in
 check('map pick "day D, 00:20" = early hours after day D', (await panelText(page)).includes(A[X.s2.a].name));
 // map -> schedule
 await page.click('#vpanel .linkbtn');
-await page.waitForSelector('.tl.prop .card, .tl.agenda .card');
+await page.waitForSelector('.slist .card, .tl.agenda .card');
 const chip = await page.textContent('#venues [aria-pressed="true"]');
 check('map → schedule: "在日程中查看此舞台" opens that stage\'s timeline', chip === V[X.v].name && await page.locator('#timeline .card', { hasText: A[X.s2.a].name }).count() > 0, chip);
 check('schedule: stage summary links back to map', await page.locator('#summary-map').count() === 1);

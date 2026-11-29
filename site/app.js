@@ -9,9 +9,8 @@ const LS = {
   set: (k, v) => { try { localStorage.setItem('wf.' + k, JSON.stringify(v)); } catch {} },
 };
 const CATS = ['all', 'music', 'wellness', 'workshops', 'talks', 'art', 'food', 'family'];
-// Proportional timeline (single stage): pixels per minute, minimum card height,
-// gaps longer than GAP_MIN minutes are collapsed to GAP_PX.
-const PX = 1.5, MIN_H = 64, GAP_MIN = 60, GAP_PX = 44, MAX_LANES = 4;
+// Single-stage list: a free gap longer than GAP_MIN minutes gets a "· · ·" marker.
+const GAP_MIN = 60;
 
 const state = {
   lang: LS.get('lang', (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'),
@@ -177,7 +176,7 @@ function card(s, n, side, opts = {}) {
     avatar(s.a),
     h('div', { class: 'body' },
       h('div', { class: 'name' }, a.name),
-      h('div', { class: 'when' }, timeText(s), crossesDay(s) && h('span', { class: 'tag nd' }, T('nextDay')),
+      h('div', { class: 'when' }, !opts.noTime && timeText(s), !opts.noTime && crossesDay(s) && h('span', { class: 'tag nd' }, T('nextDay')),
         live && h('span', { class: 'tag now' }, T('now')),
         s.kind !== 'set' && h('span', { class: 'tag' }, T('kind.' + s.kind)), clashTag(s)),
       !opts.noVenue && v && venueBtn(s.v)),
@@ -215,64 +214,41 @@ function agenda(items, n, byDay) {
   return h('div', { class: 'tl agenda' }, out);
 }
 
-// Proportional timeline for one stage: height follows duration; overlapping
-// events are packed into lanes placed alternately right / left of the axis.
-function proportional(items, n) {
+// Single stage: compact list, one full-width row per event with the times in a
+// left column. Events whose times overlap are grouped under an "N overlapping"
+// bracket instead of being squeezed side by side (which clipped them on phones).
+function stageList(items, n) {
   const day = state.day;
   const allDay = items.filter(s => s.allDay || !s.end);
-  const ev = items.filter(s => !s.allDay && s.end).map(s => {
-    const st = minOf(s.start, day), en = minOf(s.end, day);
-    return { s, st, en, ve: Math.max(en, st + MIN_H / PX) };
-  }).sort((a, b) => a.st - b.st || b.ve - a.ve);
-  // Overlap clusters + greedy lane assignment.
+  const ev = items.filter(s => !s.allDay && s.end).map(s => ({ s, st: minOf(s.start, day), en: minOf(s.end, day) }))
+    .sort((a, b) => a.st - b.st || b.en - a.en);
   const clusters = [];
   for (const e of ev) {
-    let c = clusters[clusters.length - 1];
-    if (!c || e.st >= c.end) clusters.push(c = { start: e.st, end: e.ve, ev: [], lanes: [] });
-    c.end = Math.max(c.end, e.ve);
-    let lane = c.lanes.findIndex(end => end <= e.st);
-    if (lane < 0) { lane = c.lanes.length; c.lanes.push(0); }
-    c.lanes[lane] = e.ve; e.lane = lane; c.ev.push(e);
+    const c = clusters[clusters.length - 1];
+    if (c && e.st < c.end) { c.ev.push(e); c.end = Math.max(c.end, e.en); }
+    else clusters.push({ start: e.st, end: e.en, ev: [e] });
   }
-  if (clusters.some(c => c.lanes.length > MAX_LANES)) return null; // too dense; caller falls back
-
-  const nodes = [];
-  let y = 8, prevEnd = null, zig = 0;
   const nMin = minOf(n + ':00+07:00', day);
-  let nowY = null;
+  const anyLive = ev.some(e => isNow(e.s, n));
+  const row = e => h('div', { class: 'lrow' + (isNow(e.s, n) ? ' live' : '') },
+    h('div', { class: 'ltime' }, h('b', null, hm(e.s.start)), h('span', null, hm(e.s.end)),
+      crossesDay(e.s) && h('span', { class: 'tag nd' }, T('nextDay'))),
+    card(e.s, n, 'r', { noVenue: true, noTime: true }));
+  const out = [];
+  let prevEnd = null, mid = false, nowShown = anyLive || !ev.length || nMin < ev[0].st || nMin >= Math.max(...ev.map(e => e.en));
   for (const c of clusters) {
-    if (prevEnd !== null) {
-      const gap = c.start - prevEnd;
-      if (gap > GAP_MIN) {
-        nodes.push(h('div', { class: 'gap', style: { top: y + 'px', height: GAP_PX + 'px' } }, h('span', null, T('gap'))));
-        y += GAP_PX;
-      } else y += gap * PX;
-    }
-    const top = y, Y = m => top + (m - c.start) * PX;
-    // Hour ticks on the axis (and the midnight marker).
-    for (let m = Math.ceil(c.start / 60) * 60; m < c.end; m += 60) {
-      const hh = String((m / 60) % 24).padStart(2, '0');
-      nodes.push(h('div', { class: 'tick' + (m === 1440 ? ' midnight' : ''), style: { top: Y(m) + 'px' } },
-        h('span', null, m === 1440 ? T('midnight') : `${hh}:00`)));
-    }
-    if (nMin >= c.start && nMin <= c.end) nowY = Y(nMin);
-    const K = c.lanes.length;
-    for (const e of c.ev) {
-      let side, k, cnt;
-      if (K === 1) { side = zig++ % 2 ? 'l' : 'r'; k = 0; cnt = 1; }
-      else { side = e.lane % 2 ? 'l' : 'r'; k = Math.floor(e.lane / 2); cnt = side === 'r' ? Math.ceil(K / 2) : Math.floor(K / 2); }
-      const t = Y(e.st), hgt = (e.ve - e.st) * PX - 6;
-      nodes.push(h('div', { class: 'dot', style: { top: t + 'px' } }));
-      nodes.push(card(e.s, n, side, { noVenue: true, compact: cnt > 1,
-        style: { top: t + 'px', height: hgt + 'px', '--k': k, '--K': cnt } }));
-    }
-    y += (c.end - c.start) * PX;
+    if (!mid && dateOf(c.ev[0].s.start) !== day) {
+      mid = true;
+      out.push(sep(T('afterMidnight', { date: dayLabel(dateOf(c.ev[0].s.start), true) }), 'mid'));
+    } else if (prevEnd !== null && c.start - prevEnd > GAP_MIN) out.push(h('div', { class: 'sgap' }, T('gap')));
+    if (!nowShown && nMin < c.start) { nowShown = true; out.push(h('div', { class: 'snow' }, h('span', null, T('nowAt', { t: hm(n) })))); }
+    out.push(c.ev.length === 1 ? row(c.ev[0])
+      : h('div', { class: 'ovl' }, h('div', { class: 'ovl-h' }, T('overlapN', { n: c.ev.length })), c.ev.map(row)));
     prevEnd = c.end;
   }
-  if (nowY !== null) nodes.push(h('div', { class: 'nowline', style: { top: nowY + 'px' } }, h('span', null, T('now'))));
   const wrap = [];
   if (allDay.length) wrap.push(agenda(allDay, n, false));
-  wrap.push(h('div', { class: 'tl prop', style: { height: (y + 16) + 'px' } }, nodes));
+  if (out.length) wrap.push(h('div', { class: 'slist' }, out));
   return h('div', null, wrap);
 }
 
@@ -281,7 +257,7 @@ function renderList() {
   const n = nowBkk(), q = state.q.trim();
   let view = null;
   if (!items.length) view = h('p', { class: 'empty' }, T('noResults'));
-  else if (!q && state.venue) view = proportional(items, n);
+  else if (!q && state.venue) view = stageList(items, n);
   view ||= agenda(items, n, !!q);
   $('#timeline').replaceChildren(view);
   $('#summary').replaceChildren(T('count', { n: items.length }),
