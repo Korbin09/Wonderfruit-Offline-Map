@@ -382,3 +382,10 @@
 - 下一步：
   - 用户在 Google Search Console 验证站点并提交 sitemap.xml；百度可以另外提交。
   - 可选：做一张 1200×630 的分享图；绑定自定义域名后同步改 canonical、og:url、robots 和 sitemap。
+
+## 2026-11-30 · 第 17 轮：正式域名 wondermap.live
+
+- 决定：正式域名定为 https://wondermap.live/ （已绑定到 Cloudflare Pages，访问返回 200）。canonical、og:url、og:image、JSON-LD 的 url / @id、robots.txt 的 Sitemap 行、sitemap.xml 全部改成新域名。pages.dev 地址仍然能访问，靠 canonical 指向新域名来合并收录。
+- 文件：`site/index.html`、`site/robots.txt`、`site/sitemap.xml`、`site/sw.js`（v17）、README（SEO 说明、线上测试命令、安装步骤里的网址）。
+- 验证：见本轮提交后的线上检查（新域名上的 sw v17、robots / sitemap、离线测试）。还没在 Search Console 提交，未验证。
+- 下一步：用户在 Google Search Console 添加 wondermap.live 并提交 sitemap。可选：在 Cloudflare 用 Bulk Redirects 把 pages.dev 301 跳转到 wondermap.live。

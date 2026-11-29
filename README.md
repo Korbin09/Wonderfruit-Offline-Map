@@ -17,7 +17,7 @@ An unofficial, open-source, offline-first schedule for Wonderfruit 2026. Chinese
   - “只看我的下一站”：高亮还赶得上的收藏场次及所在舞台（按顺序编号连线）；收藏撞场显示实际重叠分钟，可并排对比两位艺人的简介
 - 页面底部“保存到手机桌面”按钮（Android 直接弹出安装，iPhone 显示操作步骤）
 
-SEO：`index.html` 里有标题/描述/关键词（Wonderfruit timetable、schedule、set times、lineup、offline map 等）、canonical、Open Graph、JSON-LD（WebSite + WebApplication + FAQPage），页脚有可被抓取的“关于本站 + 常见问题”（随界面语言切换，静态 HTML 为英文）；`site/robots.txt` 和 `site/sitemap.xml` 指向 https://wonderfruit-offline-map.pages.dev/ ，换自定义域名时要一起改。
+SEO：`index.html` 里有标题/描述/关键词（Wonderfruit timetable、schedule、set times、lineup、offline map 等）、canonical、Open Graph、JSON-LD（WebSite + WebApplication + FAQPage），页脚有可被抓取的“关于本站 + 常见问题”（随界面语言切换，静态 HTML 为英文）；`site/robots.txt` 和 `site/sitemap.xml` 指向 https://wondermap.live/ （正式域名，再换域名时要一起改）。
 
 网站用 Google Tag Manager（GTM-53VLJSLD）加载 GA4（G-FGF01HX8ZP）统计访问量；本地预览和自动化测试中不加载，断网时也不影响使用。
 
@@ -25,7 +25,7 @@ SEO：`index.html` 里有标题/描述/关键词（Wonderfruit timetable、sched
 
 ## 在手机上安装
 
-1. 用手机浏览器打开本站公开网址。
+1. 用手机浏览器打开 https://wondermap.live/ 。
 2. **iPhone（Safari）**：点分享按钮 → “添加到主屏幕”。**Android（Chrome）**：菜单 → “安装应用 / 添加到主屏幕”。
 3. **从桌面图标打开一次（联网）**，点“下载离线指南”，看到“✓ 已可离线使用”即可。
    iPhone 上桌面应用与 Safari 的缓存是分开的，所以这一步要在桌面图标里做。
@@ -69,7 +69,7 @@ ANTHROPIC_API_KEY=… node scripts/translate-bios.mjs api   # 用 Claude API 翻
 mkdir -p /tmp/pw && (cd /tmp/pw && npm i playwright)
 PW_DIR=/tmp/pw node tests/offline-test.mjs   # 含断网后打开地图、点从未打开过的舞台
 PW_DIR=/tmp/pw node tests/map-test.mjs       # 地图⇄日程互跳、跨午夜、空档、未公布结束时间、收藏撞场（假时钟）
-SITE_URL=https://wonderfruit-offline-map.pages.dev/ PW_DIR=/tmp/pw node tests/offline-test.mjs   # 测线上
+SITE_URL=https://wondermap.live/ PW_DIR=/tmp/pw node tests/offline-test.mjs   # 测线上
 ```
 
 ## 结构
