@@ -160,7 +160,8 @@ button, select, input { font: inherit; color: inherit; }
 
 /* ---------- stage × time grid ---------- */
 .gwrap { --gtw: 2.9rem; position: relative; overflow: auto; overscroll-behavior: contain; margin-top: .5rem;
-  border: 1px solid var(--line); border-radius: .9rem; background: var(--card); height: 70vh; max-width: 60rem; margin-inline: auto; }
+  border-block: 1px solid var(--line); background: var(--card); height: 70vh;
+  margin-inline: -.75rem; /* full width: cancel #timeline's side padding */ }
 .ghead { position: sticky; top: 0; z-index: 4; display: flex; background: var(--card); border-bottom: 1px solid var(--line); }
 .gcorner { position: sticky; left: 0; z-index: 5; flex: none; width: var(--gtw); background: var(--card); }
 .gv { flex: none; height: 2.6rem; padding: .2rem .35rem; border: 0; border-left: 1px solid var(--line); background: none;
