@@ -86,7 +86,7 @@ const leftText = (s, t) => s._u ? T('endUnknown') : T('remaining', { d: dur((s._
 // Overlap between favourite shows (not opening hours) of different artists.
 function clashMap() {
   if (mapState.clashes) return mapState.clashes;
-  const fav = state.data.sessions.filter(s => state.favs.has(s.a) && s.kind !== 'hours').sort((a, b) => a._s - b._s);
+  const fav = state.data.sessions.filter(s => isFav(s) && s.kind !== 'hours').sort((a, b) => a._s - b._s);
   const out = new Map();
   const add = (x, y, min, maybe) => { if (!out.has(x._i)) out.set(x._i, []); out.get(x._i).push({ s: y, min, maybe }); };
   for (let i = 0; i < fav.length; i++) {
@@ -102,15 +102,12 @@ function clashMap() {
   for (const l of out.values()) l.sort((x, y) => y.min - x.min);
   return (mapState.clashes = out);
 }
-const clashesOf = s => (state.favs.has(s.a) && s.kind !== 'hours' && clashMap().get(s._i)) || [];
+const clashesOf = s => (isFav(s) && s.kind !== 'hours' && clashMap().get(s._i)) || [];
 const clashLabel = c => c.maybe ? T('maybeClash') : T('clash', { n: c.min });
 
-// Favourite sessions still catchable at t (end > t), soonest first. Opening
-// hours only count for favourites that have nothing else (e.g. a restaurant).
+// Favourite sessions still catchable at t (end > t), soonest first.
 function myNext(t) {
-  const { sessions } = state.data;
-  const hasShow = new Set(sessions.filter(s => s.kind !== 'hours').map(s => s.a));
-  return sessions.filter(s => state.favs.has(s.a) && s._e > t && (s.kind !== 'hours' || !hasShow.has(s.a)))
+  return state.data.sessions.filter(s => isFav(s) && s._e > t)
     .sort((a, b) => Math.max(a._s, t) - Math.max(b._s, t) || a._s - b._s);
 }
 function stopsOf(items) {
@@ -381,7 +378,7 @@ function sessRow(s, t, opts = {}) {
         h('span', null, c.maybe ? T('maybeClashWith', { name: state.data.artists[c.s.a].name })
           : T('clashWith', { name: state.data.artists[c.s.a].name, n: c.min })),
         h('button', { type: 'button', class: 'linkish', onclick: e => { e.stopPropagation(); go(`#cmp/${s.a}/${c.s.a}`); } }, T('compare'))))),
-    starBtn(s.a));
+    starBtn(s));
 }
 
 function venuePanel(vid, t) {
@@ -438,7 +435,7 @@ function onNowList(t) {
 }
 
 function myNextList(t, items, stops) {
-  if (!state.favs.size) return h('section', { class: 'onnow' }, h('h3', null, T('myNext')), h('p', { class: 'small muted' }, T('noFavs')));
+  if (!state.data.sessions.some(isFav)) return h('section', { class: 'onnow' }, h('h3', null, T('myNext')), h('p', { class: 'small muted' }, T('noFavs')));
   const shown = items.slice(0, 20);
   const nOf = s => stops.find(x => x.s === s)?.n;
   return h('section', { class: 'onnow mine' },
@@ -528,7 +525,7 @@ function renderCompare(aId, bId) {
     if (min > 0 && (!best || min > best.min)) best = { x, y, min, maybe: x._u || y._u };
   }
   const col = (id, a, s) => h('div', { class: 'ccol' },
-    h('div', { class: 'chead' }, avatar(id, 'av lg'), starBtn(id)),
+    h('div', { class: 'chead' }, avatar(id, 'av lg'), s && starBtn(s)),
     h('a', { class: 'cname', href: '#a/' + id }, a.name),
     s && h('div', { class: 'when' }, `${dayLabel(s.day, true)} ${hm(s.start)}–${s._u ? '?' : hm(s.end)}`),
     s?.v && h('button', { class: 'where', type: 'button', onclick: () => { mapState.sel = s.v; mapState.fly = true; go('#map/' + s.v); } }, '⌖ ', state.data.venues[s.v].name),

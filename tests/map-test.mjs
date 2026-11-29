@@ -203,6 +203,28 @@ check('next stops: ended favourite dropped, still-running one kept', !mine2.incl
 check('no page errors (4)', !page.errors.length, page.errors.join('; '));
 await page.context().close();
 
+// ---- 5. favourites are per session; old artist-id favourites are migrated ----
+{
+  const cnt = {};
+  for (const s of data.sessions) if (s.kind !== 'hours') cnt[s.a] = (cnt[s.a] || 0) + 1;
+  const M = Object.keys(cnt).find(a => cnt[a] >= 2);
+  page = await newPage(tBefore);
+  await page.goto(URL_ + '#a/' + M);
+  await page.waitForSelector('.sess li .star');
+  await page.click('.sess li:first-child .star');
+  const pressed = await page.$$eval('.sess li .star', b => b.map(x => x.getAttribute('aria-pressed')));
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('wf.favs')));
+  check('favourites: starring one session leaves the other sessions unstarred',
+    pressed[0] === 'true' && pressed.slice(1).every(p => p === 'false') && stored.length === 1 && stored[0].startsWith(M + '@'), `${A[M].name}: ${pressed.join(',')} ${stored}`);
+  await page.context().close();
+  page = await newPage(tBefore, [M]);
+  const mig = await page.evaluate(() => JSON.parse(localStorage.getItem('wf.favs')));
+  check('favourites: old artist favourite migrated to each of its sessions',
+    mig.length === cnt[M] && mig.every(k => k.startsWith(M + '@')), mig.join(' '));
+  check('no page errors (5)', !page.errors.length, page.errors.join('; '));
+  await page.context().close();
+}
+
 await browser.close();
 server.kill();
 const failed = results.filter(r => !r.ok).length;

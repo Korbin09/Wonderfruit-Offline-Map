@@ -132,28 +132,48 @@ function filtered(allVenues) {
     if (s.kind === 'hours' && !state.hours && !q) return false;
     if (state.venue && !q && !allVenues && s.v !== state.venue) return false;
     if (state.cat !== 'all' && !a.cats.includes(state.cat)) return false;
-    if (state.favsOnly && !state.favs.has(s.a)) return false;
+    if (state.favsOnly && !isFav(s)) return false;
     if (q && !(a.name.toLowerCase().includes(q) || (venues[s.v]?.name || '').toLowerCase().includes(q)
       || a.genres.some(g => g.toLowerCase().includes(q)))) return false;
     return true;
   });
 }
 
-function starBtn(id) {
-  const on = state.favs.has(id);
+// Favourites are per session (artist + start time), so starring one of several
+// sessions of the same act does not star the others.
+const favKey = s => s.a + '@' + s.start;
+const isFav = s => state.favs.has(favKey(s));
+function starBtn(s) {
+  const on = isFav(s);
   return h('button', { class: 'star', type: 'button', 'aria-pressed': String(on), 'aria-label': T(on ? 'unfavorite' : 'favorite'),
     onclick: e => {
-      e.stopPropagation(); toggleFav(id); e.currentTarget.replaceWith(starBtn(id));
+      e.stopPropagation(); toggleFav(s); e.currentTarget.replaceWith(starBtn(s));
       // Clash tags / next stops depend on the favourites.
       if (!$('#list-view').hidden) renderList();
       else if (!$('#map-view').hidden) renderMap();
-      else if (/^#a\//.test(location.hash)) renderDetail(id);
+      else if (/^#a\//.test(location.hash)) renderDetail(s.a);
+      else if (/^#cmp\//.test(location.hash)) route();
     } }, on ? '★' : '☆');
 }
-function toggleFav(id) {
-  state.favs.has(id) ? state.favs.delete(id) : state.favs.add(id);
+function toggleFav(s) {
+  const k = favKey(s);
+  state.favs.has(k) ? state.favs.delete(k) : state.favs.add(k);
   LS.set('favs', [...state.favs]);
   mapState.clashes = null;
+}
+// Old favourites were artist ids (one star = every session). Convert them once
+// to that artist's sessions (shows only when it has any, as "next stops" did).
+function migrateFavs() {
+  const old = [...state.favs].filter(k => !k.includes('@'));
+  if (!old.length) return;
+  const { sessions } = state.data;
+  for (const id of old) {
+    state.favs.delete(id);
+    const mine = sessions.filter(s => s.a === id);
+    const shows = mine.filter(s => s.kind !== 'hours');
+    for (const s of shows.length ? shows : mine) state.favs.add(favKey(s));
+  }
+  LS.set('favs', [...state.favs]);
 }
 // Stage name as a button that opens the map centred on that stage.
 const venueBtn = (vid, cls = 'where') => h('button', { class: cls, type: 'button', 'data-v': vid,
@@ -180,7 +200,7 @@ function card(s, n, side, opts = {}) {
         live && h('span', { class: 'tag now' }, T('now')),
         s.kind !== 'set' && h('span', { class: 'tag' }, T('kind.' + s.kind)), clashTag(s)),
       !opts.noVenue && v && venueBtn(s.v)),
-    starBtn(s.a));
+    starBtn(s));
 }
 
 const sep = (text, cls = '') => h('div', { class: 'sep ' + cls }, h('span', null, text));
@@ -267,8 +287,11 @@ function gridView(items, n) {
   const fg = ev.filter(e => !e.bg).sort((a, b) => a.st - b.st || b.en - a.en);
   const span = (fg.length ? fg : ev).filter(e => !e.s.allDay);
   const t0 = Math.floor(Math.min(...span.map(e => e.st)) / 60) * 60;
-  // Cap at noon next day: a bad end date in the source (e.g. a year off) must not stretch the grid.
-  const t1 = Math.min(36 * 60, Math.ceil(Math.max(...span.map(e => e.ve)) / 60) * 60);
+  // The grid ends at 05:00 next morning (no endless tail from long opening hours or bad
+  // source dates); only if a set starts between 05:00 and the 06:00 day boundary
+  // (sunrise sets) does it run to 06:00 so that set is still visible.
+  const cap = fg.some(e => e.st >= 29 * 60) ? 30 * 60 : 29 * 60;
+  const t1 = Math.min(cap, Math.ceil(Math.max(...span.map(e => e.ve)) / 60) * 60);
   const y = m => (Math.min(Math.max(m, t0), t1) - t0) * GR.PX;
   // Columns: stages ordered by number of events; lanes per stage.
   const cols = new Map();
@@ -301,7 +324,7 @@ function gridView(items, n) {
     for (const e of c.fg) {
       const top = y(e.st), hgt = y(e.ve) - top - 2;
       const lines = Math.max(1, Math.floor((hgt - 6 - 13) / 13));
-      kids.push(h('div', { class: 'gev' + (isNow(e.s, n) ? ' now' : '') + (state.favs.has(e.s.a) ? ' fav' : ''),
+      kids.push(h('div', { class: 'gev' + (isNow(e.s, n) ? ' now' : '') + (isFav(e.s) ? ' fav' : ''),
         style: { top: top + 'px', height: hgt + 'px', left: `calc(${e.lane} * 100% / ${e.g.lanes.length} + 2px)`, width: `calc(100% / ${e.g.lanes.length} - 4px)` },
         role: 'link', tabindex: '0', 'data-a': e.s.a, title: `${artists[e.s.a].name} · ${timeText(e.s)}`,
         onclick: () => go('#a/' + e.s.a), onkeydown: k => { if (k.key === 'Enter') go('#a/' + e.s.a); } },
@@ -409,12 +432,11 @@ function renderDetail(id) {
     imgSrc && h('img', { class: 'hero', src: imgSrc, alt: '', hidden: true, onload: e => { e.currentTarget.hidden = false; }, onerror: e => e.currentTarget.remove() }),
     h('div', { class: 'head' }, avatar(id, 'av lg'),
       h('div', { class: 'grow' }, h('h2', null, a.name),
-        h('div', { class: 'muted small' }, [...a.cats.map(c => T('cat.' + c)), ...a.genres].join(' · '))),
-      starBtn(id)),
+        h('div', { class: 'muted small' }, [...a.cats.map(c => T('cat.' + c)), ...a.genres].join(' · ')))),
     a.presenter && h('div', { class: 'small' }, `${T('presenter')}: ${a.presenter}`),
     a.free && h('div', { class: 'small' }, T('free')),
     sess.length && h('h3', null, T('sessions')),
-    sess.length && h('ul', { class: 'sess' }, sess.map(s => h('li', { class: isNow(s, n) ? 'now' : '' },
+    sess.length && h('ul', { class: 'sess' }, sess.map(s => h('li', { class: isNow(s, n) ? 'now' : '' }, starBtn(s),
       h('b', null, dayLabel(s.day, true)),
       h('span', null, dateOf(s.start) !== s.day ? `${T('earlyOf', { date: dayLabel(dateOf(s.start), true) })} ` : '',
         timeText(s), crossesDay(s) ? ` (${T('nextDay')})` : ''),
@@ -529,6 +551,7 @@ async function loadData() {
   state.data = data; state.zh = zh.bios || {}; state.avatars = av;
   mapState.proj = null; mapState.svg = null;
   prepTimes();
+  migrateFavs();
 }
 
 // ---------- boot ----------

@@ -225,6 +225,8 @@ button, select, input { font: inherit; color: inherit; }
 .sess li { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--sage); border-radius: .7rem;
   padding: .45rem .7rem; display: flex; flex-wrap: wrap; gap: .1rem .6rem; font-size: .9rem; }
 .sess li.now { border-left-color: var(--hot); }
+.sess li { position: relative; padding-right: 2.2rem; }
+.sess li .star { position: absolute; right: .3rem; top: .3rem; font-size: 1.3rem; }
 .bio { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: .2rem 1rem .4rem; margin-top: .9rem; }
 .bio h3 { margin: .8rem 0 .4rem; }
 .bio p { margin: 0 0 .75rem; white-space: pre-line; }

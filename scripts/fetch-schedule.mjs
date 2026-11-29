@@ -108,6 +108,10 @@ function normaliseTimes(startStr, endStr) {
   // Source quirk: "start 16:00, end same-date 00:00" means midnight that night.
   // Any end <= start on the same calendar date is treated as next day.
   if (endMin !== null && endMin <= s.min) endMin += 1440;
+  // Source typos in the end date (e.g. Scent Post Office 12/5 16:00 → "2027-01-06 05:00",
+  // 12/4 16:00 → "12/6 05:00"): nothing runs longer than 24 h, so keep the end time of
+  // day and put it on the first occurrence after the start (→ 05:00 the next morning).
+  if (endMin !== null && endMin - s.min > 1440) { endMin = e.min; if (endMin <= s.min) endMin += 1440; }
   const festivalDay = s.min < DAY_BOUNDARY_HOUR * 60 ? addDays(s.date, -1) : s.date;
   return {
     start: toIso(s.date, s.min),
