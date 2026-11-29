@@ -15,7 +15,7 @@ const GAP_MIN = 60;
 const state = {
   lang: LS.get('lang', (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'),
   day: null, venue: '', cat: 'all', q: '',
-  hours: LS.get('hours', false), favsOnly: false,
+  hours: LS.get('hours', false), favsOnly: false, mode: LS.get('mode', 'list'),
   favs: new Set(LS.get('favs', [])),
   data: null, zh: {}, t: null, i18n: {}, listScroll: 0, installEvt: null,
 };
@@ -123,14 +123,14 @@ function renderVenues() {
 }
 
 // ---------- timeline ----------
-function filtered() {
+function filtered(allVenues) {
   const { sessions, artists, venues } = state.data;
   const q = state.q.trim().toLowerCase();
   return sessions.filter(s => {
     const a = artists[s.a];
     if (!q && s.day !== state.day) return false;
     if (s.kind === 'hours' && !state.hours && !q) return false;
-    if (state.venue && !q && s.v !== state.venue) return false;
+    if (state.venue && !q && !allVenues && s.v !== state.venue) return false;
     if (state.cat !== 'all' && !a.cats.includes(state.cat)) return false;
     if (state.favsOnly && !state.favs.has(s.a)) return false;
     if (q && !(a.name.toLowerCase().includes(q) || (venues[s.v]?.name || '').toLowerCase().includes(q)
@@ -252,19 +252,119 @@ function stageList(items, n) {
   return h('div', null, wrap);
 }
 
+// Stage × time grid for the whole day: one column per stage (wider when a stage
+// has overlapping events), time runs down. The box scrolls both ways with the
+// stage names and the hours pinned. Opening hours / all-day entries are drawn as
+// faint bands behind a stage's events.
+const GR = { PX: 1.6, MINH: 40, LW: 100 };
+function gridView(items, n) {
+  const day = state.day, { venues, artists } = state.data;
+  const isBg = s => s.allDay || s.kind === 'hours';
+  const ev = items.map(s => {
+    const st = minOf(s.start, day), en = s.end ? minOf(s.end, day) : st + 30;
+    return { s, st, en, ve: Math.max(en, st + GR.MINH / GR.PX), bg: isBg(s) };
+  });
+  const fg = ev.filter(e => !e.bg).sort((a, b) => a.st - b.st || b.en - a.en);
+  const span = (fg.length ? fg : ev).filter(e => !e.s.allDay);
+  const t0 = Math.floor(Math.min(...span.map(e => e.st)) / 60) * 60;
+  // Cap at noon next day: a bad end date in the source (e.g. a year off) must not stretch the grid.
+  const t1 = Math.min(36 * 60, Math.ceil(Math.max(...span.map(e => e.ve)) / 60) * 60);
+  const y = m => (Math.min(Math.max(m, t0), t1) - t0) * GR.PX;
+  // Columns: stages ordered by number of events; lanes per stage.
+  const cols = new Map();
+  for (const e of ev) if (!cols.has(e.s.v)) cols.set(e.s.v, { v: e.s.v, lanes: [], fg: [], bg: [] });
+  // Lanes per overlap group, so events that overlap nothing use the full column width.
+  for (const e of fg) {
+    const c = cols.get(e.s.v);
+    if (!c.grp || e.st >= c.grp.end) c.grp = { end: 0, lanes: [] };
+    const g = c.grp;
+    let l = g.lanes.findIndex(end => end <= e.st);
+    if (l < 0) { l = g.lanes.length; g.lanes.push(0); }
+    g.lanes[l] = e.ve; g.end = Math.max(g.end, e.ve); e.lane = l; e.g = g; c.fg.push(e);
+    if (g.lanes.length > c.lanes.length) c.lanes = g.lanes;
+  }
+  for (const e of ev) if (e.bg) cols.get(e.s.v).bg.push(e);
+  // Music stages first (most music events), then the rest by number of events.
+  const music = c => c.fg.filter(e => artists[e.s.a].cats.includes('music')).length;
+  const list = [...cols.values()].filter(c => venues[c.v]).map(c => (c.m = music(c), c))
+    .sort((a, b) => b.m - a.m || b.fg.length - a.fg.length || venues[a.v].name.localeCompare(venues[b.v].name));
+  const H = (t1 - t0) * GR.PX;
+  const nMin = minOf(n + ':00+07:00', day), showNow = nMin >= t0 && nMin <= t1;
+  const head = [h('div', { class: 'gcorner' })], body = [], times = [];
+  let x = 0;
+  for (const c of list) {
+    const w = Math.max(1, c.lanes.length) * GR.LW;
+    head.push(h('button', { class: 'gv', type: 'button', style: { width: w + 'px' }, title: venues[c.v].name,
+      onclick: () => { state.venue = c.v; setMode('list'); } }, h('span', null, venues[c.v].name)));
+    const kids = c.bg.map(e => h('div', { class: 'gbg', style: { top: y(e.st) + 'px', height: Math.max(y(e.en) - y(e.st), 18) + 'px' },
+      role: 'link', onclick: () => go('#a/' + e.s.a) }, h('span', null, artists[e.s.a].name)));
+    for (const e of c.fg) {
+      const top = y(e.st), hgt = y(e.ve) - top - 2;
+      const lines = Math.max(1, Math.floor((hgt - 6 - 13) / 13));
+      kids.push(h('div', { class: 'gev' + (isNow(e.s, n) ? ' now' : '') + (state.favs.has(e.s.a) ? ' fav' : ''),
+        style: { top: top + 'px', height: hgt + 'px', left: `calc(${e.lane} * 100% / ${e.g.lanes.length} + 2px)`, width: `calc(100% / ${e.g.lanes.length} - 4px)` },
+        role: 'link', tabindex: '0', 'data-a': e.s.a, title: `${artists[e.s.a].name} · ${timeText(e.s)}`,
+        onclick: () => go('#a/' + e.s.a), onkeydown: k => { if (k.key === 'Enter') go('#a/' + e.s.a); } },
+        h('span', { class: 't' }, timeText(e.s)),
+        h('span', { class: 'nm', style: { '-webkit-line-clamp': String(lines) } }, artists[e.s.a].name)));
+    }
+    body.push(h('div', { class: 'gcol', style: { left: x + 'px', width: w + 'px' } }, kids));
+    x += w;
+  }
+  for (let m = t0; m <= t1; m += 60) {
+    const hh = String((m / 60) % 24).padStart(2, '0');
+    times.push(h('span', { class: m === 1440 ? 'mid' : '', style: { top: y(m) + 'px' } }, `${hh}:00`));
+  }
+  if (t0 < 1440 && t1 > 1440) body.push(h('div', { class: 'gline mid', style: { top: y(1440) + 'px' } }));
+  if (showNow) {
+    body.push(h('div', { class: 'gline now', style: { top: y(nMin) + 'px' } }));
+    times.push(h('span', { class: 'now', style: { top: y(nMin) + 'px' } }, hm(n)));
+  }
+  return h('div', { class: 'gwrap', 'data-day': day, 'data-now': showNow ? y(nMin) : '' },
+    h('div', { class: 'ghead', style: { width: `calc(var(--gtw) + ${x}px)` } }, head),
+    h('div', { class: 'gbody', style: { height: H + 24 + 'px', width: `calc(var(--gtw) + ${x}px)` } },
+      h('div', { class: 'gtimes' }, times),
+      h('div', { class: 'gcols', style: { width: x + 'px', '--hr': 60 * GR.PX + 'px' } }, body)));
+}
+function setMode(m) {
+  state.mode = m; LS.set('mode', m);
+  renderList(); scrollTo(0, 0);
+}
+// Fit the grid box between the sticky header and the floating tab bar.
+function sizeGrid() {
+  const g = $('#timeline .gwrap');
+  if (!g) return;
+  const top = $('.top').offsetHeight, tabs = $('#tabs').getBoundingClientRect();
+  g.style.height = Math.max(320, Math.min(tabs.top, innerHeight) - top - 12) + 'px';
+}
+
 function renderList() {
-  const items = filtered();
-  const n = nowBkk(), q = state.q.trim();
+  const q = state.q.trim(), grid = state.mode === 'grid' && !q;
+  const items = filtered(grid);
+  const n = nowBkk();
+  const old = $('#timeline .gwrap');
+  const keep = old && old.dataset.day === state.day ? [old.scrollLeft, old.scrollTop] : null;
   let view = null;
   if (!items.length) view = h('p', { class: 'empty' }, T('noResults'));
+  else if (grid) view = gridView(items, n);
   else if (!q && state.venue) view = stageList(items, n);
   view ||= agenda(items, n, !!q);
   $('#timeline').replaceChildren(view);
+  const g = $('#timeline .gwrap');
+  if (g) {
+    sizeGrid();
+    if (keep) [g.scrollLeft, g.scrollTop] = keep;
+    else if (g.dataset.now) g.scrollTop = Math.max(0, +g.dataset.now - 80);
+  }
+  $('#mode').hidden = !!q;
+  $('#mode').replaceChildren(...[['list', T('modeList')], ['grid', T('modeGrid')]].map(([m, label]) =>
+    h('button', { type: 'button', 'aria-pressed': String(state.mode === m), onclick: () => state.mode !== m && setMode(m) }, label)));
   $('#summary').replaceChildren(T('count', { n: items.length }),
-    ...(state.venue && !q ? [` · ${state.data.venues[state.venue]?.name || ''} · `, h('a', { href: '#map/' + state.venue, id: 'summary-map',
+    ...(grid ? [' · ', T('gridStages', { n: new Set(items.map(s => s.v)).size })]
+      : state.venue && !q ? [` · ${state.data.venues[state.venue]?.name || ''} · `, h('a', { href: '#map/' + state.venue, id: 'summary-map',
       onclick: () => { mapState.sel = state.venue; mapState.fly = true; } }, T('viewOnMap'))] : []));
   for (const b of $('#days').children) b.setAttribute('aria-selected', String(!q && b.dataset.day === state.day));
-  $('#venues').hidden = !!q;
+  $('#venues').hidden = !!q || grid;
 }
 
 function clearSearch() { state.q = ''; $('#q').value = ''; }
@@ -462,6 +562,7 @@ async function boot() {
   $('#hours').checked = state.hours;
   $('#lang').onclick = async () => { await loadLang(state.lang === 'zh' ? 'en' : 'zh'); mapState.svg = null; renderChrome(); renderList(); route(); };
   $('#q').oninput = e => { state.q = e.target.value; renderList(); };
+  addEventListener('resize', sizeGrid);
   $('#hours').onchange = e => { state.hours = e.target.checked; LS.set('hours', state.hours); renderVenues(); renderList(); };
   $('#favs').onchange = e => { state.favsOnly = e.target.checked; renderList(); };
   $('#dl').onclick = download;

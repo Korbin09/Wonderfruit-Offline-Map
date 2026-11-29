@@ -123,6 +123,18 @@ if (venueName) {
   check('offline: single-stage timeline renders', await rowFor(page, A[late.a].name).count() > 0, venueName);
   await page.screenshot({ path: path.join(OUT, '2b-offline-stage.png') });
 }
+// Stage × time grid, offline: every event of the day in its stage column, nothing clipped.
+await page.click('#mode button:nth-child(2)');
+await page.waitForSelector('.gwrap .gev');
+const gr = await page.evaluate(a => {
+  const ev = [...document.querySelectorAll('.gev')];
+  const clip = ev.filter(e => e.querySelector('.nm').getBoundingClientRect().bottom > e.getBoundingClientRect().bottom + 0.5).length;
+  return { ev: ev.length, cols: document.querySelectorAll('.gv').length, clip, has: ev.some(e => e.dataset.a === a), chips: document.querySelector('#venues').hidden };
+}, late.a);
+check('offline: stage × time grid (all stages, no clipped cells)', gr.ev > 20 && gr.cols > 5 && !gr.clip && gr.has && gr.chips, JSON.stringify(gr));
+await page.screenshot({ path: path.join(OUT, '2c-offline-grid.png') });
+await page.click('#mode button:nth-child(1)');
+await page.waitForSelector('.slist .card, .tl.agenda .card');
 await rowFor(page, A[late.a].name).click();
 await page.waitForSelector('.detail .bio');
 const bios = await page.$$eval('.detail .bio', els => els.map(e => e.className + (e.closest('details.orig') ? '(orig)' : '') + '|' + e.textContent));
