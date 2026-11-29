@@ -129,9 +129,17 @@ await page.waitForSelector('.gwrap .gev');
 const gr = await page.evaluate(a => {
   const ev = [...document.querySelectorAll('.gev')];
   const clip = ev.filter(e => e.querySelector('.nm').getBoundingClientRect().bottom > e.getBoundingClientRect().bottom + 0.5).length;
-  return { ev: ev.length, cols: document.querySelectorAll('.gv').length, clip, has: ev.some(e => e.dataset.a === a), chips: document.querySelector('#venues').hidden };
+  const w = document.querySelector('.gwrap').getBoundingClientRect(), tabs = document.querySelector('#tabs').getBoundingClientRect();
+  return { ev: ev.length, cols: document.querySelectorAll('.gv').length, clip, has: ev.some(e => e.dataset.a === a), chips: document.querySelector('#venues').hidden,
+    stars: ev.filter(e => e.querySelector('.star')).length, fits: w.bottom <= tabs.top && w.bottom <= innerHeight };
 }, late.a);
-check('offline: stage × time grid (all stages, no clipped cells)', gr.ev > 20 && gr.cols > 5 && !gr.clip && gr.has && gr.chips, JSON.stringify(gr));
+check('offline: stage × time grid (all stages, no clipped cells, box fits above tab bar, stars)',
+  gr.ev > 20 && gr.cols > 5 && !gr.clip && gr.has && gr.chips && gr.stars === gr.ev && gr.fits, JSON.stringify(gr));
+// Star on a grid cell favourites that session only, without leaving the grid.
+await page.click('.gev .star');
+const gf = await page.evaluate(() => ({ fav: document.querySelectorAll('.gev.fav').length, ls: JSON.parse(localStorage.getItem('wf.favs')).length }));
+check('offline: star in the grid favourites one session', gf.fav === 1 && gf.ls === 1, JSON.stringify(gf));
+await page.click('.gev.fav .star');
 await page.screenshot({ path: path.join(OUT, '2c-offline-grid.png') });
 await page.click('#mode button:nth-child(1)');
 await page.waitForSelector('.slist .card, .tl.agenda .card');

@@ -32,7 +32,7 @@ const CATEGORY_MAP = [
   ['wellness', 'wellness'],
   ['workshops-activities', 'workshops'],
   ['art', 'art'],
-  ['culinary', 'food'], ['food-vendor', 'food'], ['bars', 'food'],
+  ['food-drink', 'food'], ['culinary', 'food'], ['food-vendor', 'food'], ['bars', 'food'],
   ['family', 'family'],
 ];
 
@@ -149,7 +149,7 @@ function categoriesOf(cats) {
     const parts = c.full_slug.split('/');
     const topSlug = parts[1]?.replace(/-children$/, '');
     for (const [slug, cat] of CATEGORY_MAP) if (topSlug === slug) out.add(cat);
-    if (c.full_slug.includes('genre-children') || c.full_slug.includes('type-children')) genres.add(c.name.trim());
+    if (c.full_slug.includes('genre-children') || c.full_slug.includes('type-children') || c.full_slug.includes('culinary-experiences-children')) genres.add(c.name.trim());
   }
   return { cats: [...out], genres: [...genres] };
 }

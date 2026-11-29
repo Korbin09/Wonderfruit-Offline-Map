@@ -160,7 +160,7 @@ button, select, input { font: inherit; color: inherit; }
 
 /* ---------- stage × time grid ---------- */
 .gwrap { --gtw: 2.9rem; position: relative; overflow: auto; overscroll-behavior: contain; margin-top: .5rem;
-  border: 1px solid var(--line); border-radius: .9rem; background: var(--card); height: 70vh; }
+  border: 1px solid var(--line); border-radius: .9rem; background: var(--card); height: 70vh; max-width: 60rem; margin-inline: auto; }
 .ghead { position: sticky; top: 0; z-index: 4; display: flex; background: var(--card); border-bottom: 1px solid var(--line); }
 .gcorner { position: sticky; left: 0; z-index: 5; flex: none; width: var(--gtw); background: var(--card); }
 .gv { flex: none; height: 2.6rem; padding: .2rem .35rem; border: 0; border-left: 1px solid var(--line); background: none;
@@ -180,7 +180,8 @@ button, select, input { font: inherit; color: inherit; }
 .gbg span { display: block; padding: .1rem .3rem; font-size: .6rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gev { position: absolute; z-index: 1; overflow: hidden; padding: 3px 5px; border-radius: .45rem; cursor: pointer;
   background: var(--sage-l); border: 1px solid color-mix(in srgb, var(--sage) 55%, transparent); color: var(--ink); }
-.gev .t { display: block; font-size: .62rem; line-height: 13px; color: var(--sage-d); font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+.gev .star { position: absolute; top: 0; right: 0; z-index: 1; font-size: .95rem; padding: 2px 4px; }
+.gev .t { display: block; padding-right: 1rem; font-size: .62rem; line-height: 13px; color: var(--sage-d); font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
 .gev .nm { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
   font-size: .7rem; line-height: 13px; font-weight: 600; }
 .gev.fav { box-shadow: inset 3px 0 0 var(--fav); }

@@ -314,3 +314,31 @@
 - 下一步：
   - 可选：官方改了开始时间时，按“同艺人同舞台同日”把收藏迁移过去。
   - 真机检查总表的滑动体验。
+
+## 2026-11-30 · 第 14 轮：总表容器、总表内收藏、补回“餐饮”分类
+
+- 决定：
+  - **餐饮分类**：用户反馈“餐饮”筛选下完全没有内容。核对官网 directory 原始数据后发现，官网有顶级分类 `artist-categories/food-drink`（Food & Drink），下面有 culinary-experiences 子类：Culinary Workshop、Tasting、Chef's Table、Restaurant。抓取脚本的 `CATEGORY_MAP` 漏了 `food-drink`，原来归到 food 的只有 food-vendor 和 bars，而这些条目全是开放时段，不勾“含开放时间”就看不到。
+    - 已补上 `food-drink → food`，并把 culinary-experiences 子类名作为类型标签。
+    - 重新抓取后，餐饮类有 24 场演出类（set）和 68 场需预约，原来是 0；开放时段 299 条。条目数和场次数不变（697 / 1317）。
+    - 官网还有 `retail`（零售：服装、饰品、纹身等），没有映射成单独分类，用户没有要求。
+  - **总表容器**：
+    - `.gwrap` 限宽 60rem 并居中。
+    - 高度改为“从框顶到底部标签栏上沿”，计算方式是 `getBoundingClientRect().top + scrollY`。不再用视口高度减顶栏：原来的框底部超出屏幕，而框内滚动又被 overscroll-contain 截住，所以手机和电脑上都看不到 5 点那一段。
+    - `sizeGrid` 放到 `renderList` 末尾（等顶栏筛选条隐藏、摘要更新之后），并在 rAF 和 `document.fonts.ready` 后各再算一次，因为 Jost 字体加载后上方内容的高度会变。
+  - **总表时间块收藏**：每个 `.gev` 右上角有星标，按场次收藏，点击不会跳转详情。
+- 文件：
+  - `scripts/fetch-schedule.mjs`、`site/data/schedule.json`（重新抓取）。
+  - `site/app.js`：gridView 星标，sizeGrid 计算方式和调用时机。
+  - `site/style.css`：`.gwrap` 限宽，`.gev .star`。
+  - `site/sw.js` 升到 v14。
+  - `tests/offline-test.mjs`：总表检查加上“框底不超过标签栏、每格有星标”，新增“总表内点星只收藏一场”。
+  - README。
+- 验证：
+  - 本地 offline-test 18/18，map-test 25/25。
+  - 截图（390×844 手机、1366×800 电脑）：页面不滚动时总表框完整在标签栏之上，框内能滚到 06:00 和 05:00 刻度，星标显示正常。
+  - Scent Post Office 重新抓取后仍是次日 05:00，修正规则生效。
+  - 未验证：真机 Safari 和 Chrome；英文界面下的总表。
+- 下一步：
+  - 可选：增加“零售”分类。
+  - 真机检查总表在框内滑动的手感。

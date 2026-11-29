@@ -328,7 +328,7 @@ function gridView(items, n) {
         style: { top: top + 'px', height: hgt + 'px', left: `calc(${e.lane} * 100% / ${e.g.lanes.length} + 2px)`, width: `calc(100% / ${e.g.lanes.length} - 4px)` },
         role: 'link', tabindex: '0', 'data-a': e.s.a, title: `${artists[e.s.a].name} · ${timeText(e.s)}`,
         onclick: () => go('#a/' + e.s.a), onkeydown: k => { if (k.key === 'Enter') go('#a/' + e.s.a); } },
-        h('span', { class: 't' }, timeText(e.s)),
+        starBtn(e.s), h('span', { class: 't' }, timeText(e.s)),
         h('span', { class: 'nm', style: { '-webkit-line-clamp': String(lines) } }, artists[e.s.a].name)));
     }
     body.push(h('div', { class: 'gcol', style: { left: x + 'px', width: w + 'px' } }, kids));
@@ -354,11 +354,14 @@ function setMode(m) {
   renderList(); scrollTo(0, 0);
 }
 // Fit the grid box between the sticky header and the floating tab bar.
+// The grid box fits in the first screen (from where it starts down to the tab
+// bar), so the whole box — including its last hour — is visible without first
+// scrolling the page; everything inside scrolls in the box.
 function sizeGrid() {
   const g = $('#timeline .gwrap');
   if (!g) return;
-  const top = $('.top').offsetHeight, tabs = $('#tabs').getBoundingClientRect();
-  g.style.height = Math.max(320, Math.min(tabs.top, innerHeight) - top - 12) + 'px';
+  const docTop = g.getBoundingClientRect().top + scrollY, tabs = $('#tabs').getBoundingClientRect();
+  g.style.height = Math.max(340, Math.min(tabs.top, innerHeight) - docTop - 10) + 'px';
 }
 
 function renderList() {
@@ -373,12 +376,6 @@ function renderList() {
   else if (!q && state.venue) view = stageList(items, n);
   view ||= agenda(items, n, !!q);
   $('#timeline').replaceChildren(view);
-  const g = $('#timeline .gwrap');
-  if (g) {
-    sizeGrid();
-    if (keep) [g.scrollLeft, g.scrollTop] = keep;
-    else if (g.dataset.now) g.scrollTop = Math.max(0, +g.dataset.now - 80);
-  }
   $('#mode').hidden = !!q;
   $('#mode').replaceChildren(...[['list', T('modeList')], ['grid', T('modeGrid')]].map(([m, label]) =>
     h('button', { type: 'button', 'aria-pressed': String(state.mode === m), onclick: () => state.mode !== m && setMode(m) }, label)));
@@ -388,6 +385,14 @@ function renderList() {
       onclick: () => { mapState.sel = state.venue; mapState.fly = true; } }, T('viewOnMap'))] : []));
   for (const b of $('#days').children) b.setAttribute('aria-selected', String(!q && b.dataset.day === state.day));
   $('#venues').hidden = !!q || grid;
+  // Size the grid box after the header/summary above it have their final height.
+  requestAnimationFrame(sizeGrid);
+  const g = $('#timeline .gwrap');
+  if (g) {
+    sizeGrid();
+    if (keep) [g.scrollLeft, g.scrollTop] = keep;
+    else if (g.dataset.now) g.scrollTop = Math.max(0, +g.dataset.now - 80);
+  }
 }
 
 function clearSearch() { state.q = ''; $('#q').value = ''; }
@@ -586,6 +591,7 @@ async function boot() {
   $('#lang').onclick = async () => { await loadLang(state.lang === 'zh' ? 'en' : 'zh'); mapState.svg = null; renderChrome(); renderList(); route(); };
   $('#q').oninput = e => { state.q = e.target.value; renderList(); };
   addEventListener('resize', sizeGrid);
+  document.fonts?.ready.then(sizeGrid); // web font changes the height of everything above the grid
   $('#hours').onchange = e => { state.hours = e.target.checked; LS.set('hours', state.hours); renderVenues(); renderList(); };
   $('#favs').onchange = e => { state.favsOnly = e.target.checked; renderList(); };
   $('#dl').onclick = download;
