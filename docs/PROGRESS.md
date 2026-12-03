@@ -389,3 +389,19 @@
 - 文件：`site/index.html`、`site/robots.txt`、`site/sitemap.xml`、`site/sw.js`（v17）、README（SEO 说明、线上测试命令、安装步骤里的网址）。
 - 验证：见本轮提交后的线上检查（新域名上的 sw v17、robots / sitemap、离线测试）。还没在 Search Console 提交，未验证。
 - 下一步：用户在 Google Search Console 添加 wondermap.live 并提交 sitemap。可选：在 Cloudflare 用 Bulk Redirects 把 pages.dev 301 跳转到 wondermap.live。
+
+## 2026-12-03 · 第 18 轮：变色龙 logo、favicon 和分享图
+
+- 决定：
+  - 新 logo 是一只变色龙趴在树枝上：卷尾，身体从珊瑚橙经金黄渐变到奶油色（表示“变色”），有条纹，大眼睛，底色是主色鼠尾草绿。图形缩放 0.92 放在中间，落在 maskable 图标的安全区内；16px 下仍然认得出。
+  - 分享图 `site/og.png`（1200×630，约 96 KB）：左边是圆角 logo，右边是 “Timetable & Offline Map”、副标题、中文一行和 wondermap.live。
+  - 图片用 Playwright 渲染（开发脚本，用 PW_DIR 指向安装位置，不进项目依赖），替换掉旧的纯 Node 画图脚本 make-icons.mjs，因为那个脚本画不了复杂图形。
+  - 新增 `site/favicon.ico`（内含 32 和 48 px 的 PNG），给只请求 /favicon.ico 的浏览器和搜索引擎用。
+  - og:image 换成 og.png，并补上宽、高和 alt；Twitter 卡片改为 summary_large_image。og.png 不放进 SW 缓存，因为它只给分享平台抓取用。
+- 文件：`site/icons/icon.svg`、`icon-180.png`、`icon-192.png`、`icon-512.png`、`site/favicon.ico`、`site/og.png`、`site/index.html`、`site/sw.js`（v18）；新增 `scripts/render-images.mjs`，删除 `scripts/make-icons.mjs`；README。
+- 验证：
+  - 本地 offline-test 18/18，map-test 25/25。
+  - 看过页头 logo 截图、32/16px 预览和 og.png 截图。
+  - 线上的检查结果见提交后的检查。
+  - 微信、X、Facebook 实际分享时的卡片效果未验证；Facebook 可以用 Sharing Debugger 刷新缓存。
+- 下一步：可选，等用户确认 logo 风格后再微调。

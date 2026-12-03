@@ -81,7 +81,7 @@ scripts/translate-bios.mjs   中文简介 → site/data/bios-zh.json
 scripts/build-basemap.mjs    官方地图重绘配准 → site/data/basemap.json
 scripts/sitemap/             trace.json（重绘数据+控制点）、trace.py / icons.py（开发用描图、找图标、步道吸附）
 scripts/venue-geo-manual.json 手动补的舞台坐标（仅官方缺失时）
-scripts/make-icons.mjs       生成 PNG 图标
+scripts/render-images.mjs    由 icons/icon.svg（变色龙 logo）渲染 PNG 图标、favicon.ico 和 1200×630 分享图 og.png（开发用，需 PW_DIR）
 site/                        静态站点（index.html、app.js、map.js（地图/现在/下一站/撞场对比）、style.css、sw.js、i18n/、data/、avatars/、fonts/ 内置 Jost 字体，OFL 许可）
 tests/offline-test.mjs       离线端到端测试
 tests/map-test.mjs           地图功能端到端测试
