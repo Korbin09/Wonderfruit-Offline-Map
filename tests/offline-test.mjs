@@ -166,7 +166,15 @@ const basePaths = await page.$$eval('svg.map path', els => els.length);
 const lakes = await page.$$eval('svg.map path.bm-water', els => els.length);
 const fac = await page.evaluate(() => ['wc', 'med', 'water', 'atm', 'info'].map(k => document.querySelectorAll('svg.map .poi-' + k).length).concat(document.querySelectorAll('.fkey > span').length));
 check('offline: facilities (WC, first aid, water, ATM, info) on map + key', fac[0] >= 5 && fac[1] >= 1 && fac[2] >= 5 && fac[3] >= 1 && fac[4] >= 1 && fac[5] === 5, fac.join('/'));
-check('offline: map + basemap (official map redraw) render', basePaths > 10 && lakes > 0 && await page.locator('.attrib', { hasText: '官方地图' }).count() > 0, `${basePaths} paths, ${lakes} lakes`);
+check('offline: map + basemap (official map redraw) render', basePaths > 10 && lakes > 0 && await page.locator('.attrib', { hasText: /官方(节日)?地图/ }).count() > 0, `${basePaths} paths, ${lakes} lakes`);
+// Local preview only: when site/data/hd/ exists the download also cached the official raster; zoom in offline.
+if (await page.locator('svg.map.raster').count()) {
+  for (let i = 0; i < 4; i++) await page.click('.zoom button >> nth=0');
+  await page.waitForFunction(() => document.querySelectorAll('.hd .tiles image').length > 0);
+  const ok = await page.evaluate(() => Promise.all([...document.querySelectorAll('.hd .tiles image')].map(i => fetch(i.getAttribute('href')).then(r => r.ok && r.headers.get('content-type') === 'image/webp', () => false))));
+  check('offline (local preview): HD map tiles served from cache when zoomed in', ok.length > 0 && ok.every(Boolean), `${ok.length} tiles`);
+  for (let i = 0; i < 4; i++) await page.click('.zoom button >> nth=1');
+}
 const tgt = await page.evaluate(skip => {
   const tabs = document.querySelector('#tabs').getBoundingClientRect().top;
   for (const m of document.querySelectorAll('svg.map .mk')) {

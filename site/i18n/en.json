@@ -4,7 +4,7 @@
   "langSwitch": "中文",
   "langSwitchLabel": "切换到中文",
   "download": "Download offline guide",
-  "downloadPrompt": "Download the offline guide (~2.5 MB incl. photos) to use it without signal",
+  "downloadPrompt": "Download the offline guide (~3 MB incl. photos) to use it without signal",
   "downloading": "Downloading…",
   "offlineReady": "✓ Ready offline",
   "offlineFailed": "Download failed — retry when online",
@@ -146,7 +146,7 @@
   "faq": [
     [
       "Does the Wonderfruit 2026 timetable work offline?",
-      "Yes. Open the site once while online and tap “Download offline guide” (about 2.5 MB). The timetable, artist info and the festival map then work without signal or in airplane mode. Add it to your home screen for one-tap access."
+      "Yes. Open the site once while online and tap “Download offline guide” (about 3 MB). The timetable, artist info and the festival map then work without signal or in airplane mode. Add it to your home screen for one-tap access."
     ],
     [
       "Is this the official Wonderfruit app?",
@@ -175,5 +175,24 @@
   "importSyncedAnon": "Synced with the shared official schedule · {time}",
   "importSyncNow": "Sync now",
   "importUnlink": "Stop syncing",
-  "importSyncChanged": "Synced: {add} added, {del} removed."
+  "importSyncChanged": "Synced: {add} added, {del} removed.",
+  "locBtn": "My location",
+  "locWaiting": "Finding your location… (faster outdoors; the first fix can take a while)",
+  "locAcc": "The blue dot is you · accuracy ±{m} m",
+  "locPoor": "Low accuracy (±{m} m) — treat the position as approximate",
+  "locStale": " (position from {n} min ago)",
+  "locTo": "To {v}: {d} in a straight line, heading {dir} ({deg}°)",
+  "locNear": "You are at or near {v} (within the accuracy)",
+  "locPick": "Tap a stage on the map to see its direction and straight-line distance.",
+  "locLine": "Straight-line guide only — not a walking route. Follow the paths on site.",
+  "locOff": "You are not at the festival site (about {km} km away), so your position is not shown on the map.",
+  "locDenied": "Location permission was not granted. The map and timetable still work; to use location, allow it for this site in your browser or system settings.",
+  "locUnavail": "Can’t get a position right now (weak signal) — still trying. The map and timetable work as usual.",
+  "locUnsupported": "Location isn’t available in this browser. The map and timetable work as usual.",
+  "locStop": "Stop",
+  "locClose": "Close",
+  "dirs": "N,NE,E,SE,S,SW,W,NW",
+  "rasterBtn": "Official map",
+  "rasterToggle": "Switch between the official map image and the simplified base map (image is a local preview only)",
+  "mapSrcHd": "Map: official Wonderfruit festival map (local preview, not published)"
 }

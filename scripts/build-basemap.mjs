@@ -27,6 +27,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'scripts/sitemap/trace.json');
 const SCHED = path.join(ROOT, 'site/data/schedule.json');
 const OUT = path.join(ROOT, 'site/data/basemap.json');
+const FIT = path.join(ROOT, 'scripts/sitemap/fit.json');
 const log = (...a) => console.error('[basemap]', ...a);
 
 function main() {
@@ -77,13 +78,21 @@ function main() {
   const after = Math.sqrt(C.reduce((s, c) => { const [la, lo] = warp(...c.uv); const [x, y] = toM(la, lo); return s + (x - c.m[0]) ** 2 + (y - c.m[1]) ** 2; }, 0) / C.length);
   log(`after local correction RMS ${after.toFixed(1)} m`);
 
+  // The fit itself, for dev tools that reuse this registration (scripts/sitemap/warp-raster.py
+  // warps the official raster with exactly the same transform, so stages and the redraw line up).
+  const fitOut = { note: 'pixel (official map scaled to 1600 px wide) -> local metres (x east, y north) = [u v 1]·A + Gaussian-weighted residuals; metres -> lat/lon via lat0/lon0/KX/KY',
+    space: 1600, lat0, lon0, KX, KY, SIG, W0, A, controls: C.map(c => ({ name: c.name, uv: c.uv, r: c.r.map(x => +x.toFixed(3)) })) };
+  fs.writeFileSync(FIT, JSON.stringify(fitOut, null, 1) + '\n');
+
   const ring = pts => pts.map(([u, v]) => warp(u, v));
   const features = [];
   const t = tr.traced;
-  // drawing order: land, woods, roads/parking, water, zones, walkways
+  // drawing order: land, woods, roads/parking, districts, water, zones, walkways
   for (const c of t.land) features.push({ k: 'land', area: 1, c: ring(c) });
   for (const c of t.wood) features.push({ k: 'wood', area: 1, c: ring(c) });
   for (const c of t.tan) features.push({ k: 'tan', area: 1, c: ring(c) });
+  // Named areas of the official map (Living Village, Wonderness, …), hand-traced: tinted, big label at overview zoom.
+  for (const d of tr.districts || []) features.push({ k: 'dist', area: 1, en: d.en, zh: d.zh, tone: d.tone, ...(d.v ? { v: d.v } : {}), ...(d.at ? { at: warp(...d.at) } : {}), c: ring(d.c) });
   for (const c of t.water) features.push({ k: 'water', area: 1, c: ring(c) });
   for (const z of tr.zones) features.push({ k: z.k, area: 1, en: z.en, zh: z.zh, c: ring(z.c) });
   for (const p of tr.paths) features.push({ k: p.k, c: ring(p.c) });

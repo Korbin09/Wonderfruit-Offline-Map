@@ -4,7 +4,7 @@
   "langSwitch": "EN",
   "langSwitchLabel": "Switch to English",
   "download": "下载离线指南",
-  "downloadPrompt": "下载离线指南（约 2.5 MB，含头像），断网也能看",
+  "downloadPrompt": "下载离线指南（约 3 MB，含头像），断网也能看",
   "downloading": "正在下载…",
   "offlineReady": "✓ 已可离线使用",
   "offlineFailed": "下载失败，请联网后重试",
@@ -146,7 +146,7 @@
   "faq": [
     [
       "Wonderfruit 2026 时间表能离线使用吗？",
-      "可以。联网时打开一次本站，点“下载离线指南”（约 2.5 MB），之后时间表、艺人介绍和节日地图在没有信号或飞行模式下都能用。建议添加到手机桌面，一键打开。"
+      "可以。联网时打开一次本站，点“下载离线指南”（约 3 MB），之后时间表、艺人介绍和节日地图在没有信号或飞行模式下都能用。建议添加到手机桌面，一键打开。"
     ],
     [
       "这是 Wonderfruit 官方 App 吗？",
@@ -175,5 +175,24 @@
   "importSyncedAnon": "已与官方分享的日程同步 · {time}",
   "importSyncNow": "立即同步",
   "importUnlink": "取消同步",
-  "importSyncChanged": "同步完成：新增 {add} 场，移除 {del} 场。"
+  "importSyncChanged": "同步完成：新增 {add} 场，移除 {del} 场。",
+  "locBtn": "我的位置",
+  "locWaiting": "正在定位…（在室外更快，首次可能需要几十秒）",
+  "locAcc": "蓝点是你的位置 · 精度约 ±{m} 米",
+  "locPoor": "定位精度较差（±{m} 米），位置仅供参考",
+  "locStale": "（{n} 分钟前的位置）",
+  "locTo": "到 {v}：直线 {d}，方向 {dir}（{deg}°）",
+  "locNear": "你已在 {v} 附近（在定位误差范围内）",
+  "locPick": "点选地图上的舞台，显示方向和直线距离。",
+  "locLine": "直线指引：只表示方向和直线距离，不是步行路线，请沿场内道路行走。",
+  "locOff": "你目前不在节日现场附近（距场地约 {km} 公里），位置不显示在图上。",
+  "locDenied": "没有获得定位权限。地图和日程照常可用；如需定位，请在浏览器或系统设置里允许本网站使用位置。",
+  "locUnavail": "暂时无法定位（信号弱），仍在重试；地图和日程照常可用。",
+  "locUnsupported": "此浏览器无法使用定位。地图和日程照常可用。",
+  "locStop": "停止定位",
+  "locClose": "关闭",
+  "dirs": "北,东北,东,东南,南,西南,西,西北",
+  "rasterBtn": "官方原图",
+  "rasterToggle": "切换官方原图 / 简化底图（原图仅本地预览）",
+  "mapSrcHd": "地图：Wonderfruit 官方节日地图（本地预览，未发布）"
 }

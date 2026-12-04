@@ -325,6 +325,9 @@ svg.map { width: 100%; height: 100%; display: block; touch-action: none; user-se
 .bm-wood.area { fill: #a9cb8f; }
 .bm-tan.area { fill: #ead7b0; }
 .bm-water.area { fill: #a8d8e8; stroke: #86c3d9; stroke-width: 1; }
+.bm-dist.area { fill-opacity: .38; stroke-width: 1.2; stroke-dasharray: 5 3; stroke-opacity: .9; }
+.bm-dist.tone1 { fill: #f3d36b; stroke: #c9a43a; } .bm-dist.tone2 { fill: #f4b3cf; stroke: #c9809f; }
+.bm-dist.tone3 { fill: #f4a98a; stroke: #c97b5c; } .bm-dist.tone4 { fill: #86d3c4; stroke: #4fa595; }
 .bm-camp.area { fill: #efe6cf; fill-opacity: .75; stroke: #cdb98f; stroke-width: 1; stroke-dasharray: 4 3; }
 .bm-main { stroke: #fbf6e6; stroke-width: 4; }
 .bm-path { stroke: #fbf6e6; stroke-width: 2; }
@@ -333,11 +336,15 @@ svg.map { width: 100%; height: 100%; display: block; touch-action: none; user-se
 .pl-camp { font-size: 11px; font-weight: 600; fill: #8a6f3c; }
 .pl-gate { font-weight: 600; fill: #a2502f; }
 svg.map[data-z="1"] .pl-area, svg.map[data-z="0"] .pl { display: none; }
+.pl-dist { font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; fill: #4b5a35; stroke-width: 3px; }
+svg.map[data-z="2"] .pl-dist, svg.map[data-z="3"] .pl-dist { display: none; }
+svg.map[data-z="0"] .pl.pl-dist { display: inline; }
 @media (prefers-color-scheme: dark) {
   .mapbox { background: #161c15; }
   .bm-land.area { fill: #26331f; stroke: #2f3e27; } .bm-wood.area { fill: #2f4528; } .bm-tan.area { fill: #3b3527; }
   .bm-water.area { fill: #1f3d4a; stroke: #2b5363; } .bm-camp.area { fill: #3a3426; stroke: #6b5d40; }
   .bm-main, .bm-path { stroke: #4d5743; }
+  .bm-dist.area { fill-opacity: .2; } .pl-dist { fill: #e1e8cf; }
   .pl { fill: #b9c4a6; stroke: rgb(0 0 0 / .5); } .pl-camp { fill: #d6c095; } .pl-gate { fill: #e79a7a; }
 }
 .vp { fill: none; stroke: none; }
@@ -417,6 +424,31 @@ svg.map.mine .mk:not(.stop):not(.sel) { opacity: .3; }
   display: flex; flex-wrap: wrap; gap: .05rem .6rem; font-size: .88rem; }
 .vlist button b { flex-basis: 100%; font-weight: 600; }
 .geo-note { margin-top: 1rem; }
+/* Optional high-res official raster (local preview only) */
+svg.map:not(.raster) .hd { display: none; }
+svg.map.raster .bm, svg.map.raster .bmnames, svg.map.raster .pois { display: none; }
+/* The raster carries its own names: only the selected stage / my stops keep a label. */
+svg.map.raster .mk:not(.sel):not(.stop) .lbl { display: none; }
+.rastbtn { position: absolute; right: .5rem; bottom: .4rem; font: inherit; font-size: .72rem; font-weight: 600; padding: .2rem .6rem;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer; }
+.rastbtn.on { background: var(--sage-dd); color: var(--card); border-color: transparent; }
+/* My location */
+.zoom .locbtn { display: grid; place-items: center; color: var(--muted); }
+.zoom .locbtn.on { color: #fff; background: #2f7de1; border-color: #2f7de1; }
+.me[hidden], .me [hidden] { display: none; }
+.me { pointer-events: none; }
+.me .acc { fill: #2f7de1; fill-opacity: .14; stroke: #2f7de1; stroke-opacity: .5; stroke-width: 1; }
+.me .beeline { stroke: #2f7de1; stroke-width: 2.5; stroke-dasharray: 2 6; stroke-linecap: round; }
+.medot circle { fill: #2f7de1; stroke: #fff; stroke-width: 2.5; }
+.medot .halo { fill: #2f7de1; fill-opacity: .25; stroke: none; }
+.medot.poor circle { fill: #8aa6c9; }
+.locbar { display: flex; gap: .6rem; align-items: flex-start; justify-content: space-between; margin-top: .5rem; padding: .5rem .7rem;
+  border: 1px solid color-mix(in srgb, #2f7de1 35%, var(--line)); border-radius: .8rem; background: color-mix(in srgb, #2f7de1 6%, var(--card)); font-size: .85rem; }
+.locbar[hidden] { display: none; }
+.locbar p { margin: .1rem 0; }
+.locbar .locto { font-weight: 600; }
+.locbar .warn { color: #a2502f; }
+.locbar .linkbtn { flex: none; }
 
 /* ---------- clash comparison ---------- */
 .cmp .overlap { font-size: 1.05rem; font-weight: 600; color: var(--hot); margin: .4rem 0 .6rem; }

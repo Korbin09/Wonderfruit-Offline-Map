@@ -73,8 +73,14 @@ console.log(`  clash:    ${A[C.a.a].name} (${V[C.a.v].name}) × ${A[C.b.a].name}
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', path.join(ROOT, 'site')], { stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 800));
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome', headless: true });
-const newPage = async (time, favs = [], mutate) => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'zh-CN', serviceWorkers: 'block' });
+// opts.geo: simulated position ({latitude, longitude, accuracy}) with permission granted;
+// opts.geoInit: script replacing navigator.geolocation (signal errors); opts.hd: allow the
+// local-preview raster (data/hd/) — by default it is blocked so the test matches production.
+const newPage = async (time, favs = [], mutate, opts = {}) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'zh-CN', serviceWorkers: 'block',
+    ...(opts.geo ? { geolocation: opts.geo, permissions: ['geolocation'] } : {}) });
+  if (!opts.hd) await ctx.route('**/data/hd/**', r => r.fulfill({ status: 404, body: 'not found' }));
+  if (opts.geoInit) await ctx.addInitScript(opts.geoInit);
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', e => page.errors.push(String(e)));
@@ -223,6 +229,114 @@ await page.context().close();
     mig.length === cnt[M] && mig.every(k => k.startsWith(M + '@')), mig.join(' '));
   check('no page errors (5)', !page.errors.length, page.errors.join('; '));
   await page.context().close();
+}
+
+// ---- 6. districts + "my location" (SIMULATED positions; not a field test) ----
+{
+  const byN = n => Object.entries(V).find(([, v]) => v.name === n);
+  const [fsId, FS] = byN('Forest Stage'), [, OD] = byN('Oracle Den');
+  const lat0 = (Math.min(...Object.values(V).filter(v => v.geo).map(v => v.lat)) + Math.max(...Object.values(V).filter(v => v.geo).map(v => v.lat))) / 2;
+  const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110574;
+  const vec = (a, b) => [(b.lon - a.lon) * kx, (b.lat - a.lat) * ky];
+  const bear = (a, b) => { const [dx, dy] = vec(a, b); return (Math.round(Math.atan2(dx, dy) * 180 / Math.PI) + 360) % 360; };
+  const DIRS = '北,东北,东,东南,南,西南,西,西北'.split(',');
+  const locText = p => p.textContent('.locbar').then(t => t.replace(/\s+/g, ' '));
+  const meShown = p => p.evaluate(() => !document.querySelector('.me').hasAttribute('hidden'));
+
+  page = await newPage(tBefore, [], null, { geo: { latitude: OD.lat, longitude: OD.lon, accuracy: 20 } });
+  await page.click('#tab-map');
+  await page.waitForSelector('.mapbox svg');
+  const dist = await page.$$eval('.bm-dist', e => e.length);
+  const dl = await page.$$eval('.pl-dist', e => e.filter(x => getComputedStyle(x).display !== 'none').map(x => x.textContent));
+  check('basemap: named districts from the official map (tinted, labelled at overview)', dist >= 8 && dl.includes('Living Village') && dl.includes('Wonderness'), `${dist} areas; ${dl.join(', ')}`);
+  check('no raster layer when data/hd/ is absent (production)', await page.locator('.hd, .rastbtn').count() === 0);
+  await page.click('.locbtn');
+  await page.waitForFunction(() => !document.querySelector('.me').hasAttribute('hidden'));
+  let lt = await locText(page);
+  check('location (sim): dot + accuracy circle on the map, accuracy shown', await meShown(page) && lt.includes('±20 米')
+    && Math.abs(await page.$eval('.me .acc', c => +c.getAttribute('r')) - 20) < .01, lt.slice(0, 60));
+  check('location (sim): without a stage selected, asks to tap one', lt.includes('点选地图上的舞台'));
+  // as when tapping the stage name in the timetable (fly to the stage)
+  await page.evaluate(id => { mapState.sel = id; mapState.fly = true; location.replace('#map/' + id); }, fsId);
+  await page.waitForFunction(() => document.querySelector('.locbar .locto'));
+  const inView = await page.evaluate(id => {
+    const r = document.querySelector('.mapbox svg').getBoundingClientRect(), inside = e => { const b = e.getBoundingClientRect(); return b.left >= r.left && b.right <= r.right && b.top >= r.top && b.bottom <= r.bottom; };
+    return [inside(document.querySelector('.medot')), inside(document.querySelector(`.mk[data-v="${id}"] circle`))];
+  }, fsId);
+  check('location (sim): map frames both "me" and the selected stage', inView.every(Boolean), inView.join(','));
+  lt = await locText(page);
+  const d1 = Math.hypot(...vec(OD, FS)), b1 = bear(OD, FS);
+  const shownD = +(lt.match(/直线 (\d+) m/) || [])[1];
+  check('location (sim): straight-line distance + direction to the selected stage', Math.abs(shownD - d1) <= 10 && lt.includes(DIRS[Math.round(b1 / 45) % 8]) && lt.includes('直线指引'),
+    `${lt.match(/到 .*?°）/)?.[0]} (expected ≈${Math.round(d1)} m, ${b1}°)`);
+  check('location (sim): dashed straight line to the stage, labelled as not a route', await page.locator('.me .beeline:not([hidden])').count() === 1 && lt.includes('不是步行路线'));
+  // walk 60 % of the way towards the stage
+  const mid = { latitude: OD.lat + (FS.lat - OD.lat) * .6, longitude: OD.lon + (FS.lon - OD.lon) * .6, accuracy: 12 };
+  await page.context().setGeolocation(mid);
+  await page.waitForFunction(t => !document.querySelector('.locbar').textContent.includes(t), String(shownD));
+  const shownD2 = +((await locText(page)).match(/直线 (\d+) m/) || [])[1];
+  check('location (sim): updates while walking', Math.abs(shownD2 - d1 * .4) <= 10, `${shownD} m → ${shownD2} m`);
+  await page.screenshot({ path: path.join(OUT, 'f-location.png') });
+  await page.context().setGeolocation({ ...mid, accuracy: 250 });
+  await page.waitForFunction(() => document.querySelector('.locbar').textContent.includes('精度较差'));
+  check('location (sim): poor accuracy flagged', (await locText(page)).includes('±250 米'));
+  await page.context().setGeolocation({ latitude: 13.7563, longitude: 100.5018, accuracy: 30 }); // Bangkok
+  await page.waitForFunction(() => document.querySelector('.locbar').textContent.includes('不在节日现场'));
+  check('location (sim): off site → message, no dot on the map', !(await meShown(page)), (await locText(page)).slice(0, 50));
+  await page.click('.locbar .linkbtn');
+  check('location: "停止定位" hides the bar and the dot', await page.locator('.locbar[hidden]').count() === 1 && !(await meShown(page)));
+  check('no page errors (6a)', !page.errors.length, page.errors.join('; '));
+  await page.context().close();
+
+  // permission denied (no grant in this context → Chromium denies)
+  page = await newPage(tBefore);
+  await page.click('#tab-map');
+  await page.waitForSelector('.mapbox svg');
+  await page.click('.locbtn');
+  await page.waitForFunction(() => document.querySelector('.locbar').textContent.includes('定位权限'));
+  const mk = await page.$eval('.mk.t1', m => m.dataset.v);
+  await page.evaluate(id => location.replace('#map/' + id), mk);
+  await page.waitForSelector('#vpanel');
+  const still = (await page.textContent('#vpanel h2')) === V[mk].name;
+  await page.click('#tab-list');
+  check('location denied: message shown; map panel and timetable still work', still && await page.locator('#timeline .card').count() > 0);
+  check('no page errors (6b)', !page.errors.length, page.errors.join('; '));
+  await page.context().close();
+
+  // no signal (POSITION_UNAVAILABLE, then TIMEOUT), stubbed geolocation API
+  page = await newPage(tBefore, [], null, { geoInit: () => {
+    const err = c => ({ code: c, message: 'sim', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+    Object.defineProperty(navigator, 'geolocation', { value: {
+      watchPosition: (ok, bad) => { setTimeout(() => bad(err(2)), 100); setTimeout(() => bad(err(3)), 300); return 1; },
+      clearWatch() {}, getCurrentPosition: (ok, bad) => bad(err(2)) } });
+  } });
+  await page.click('#tab-map');
+  await page.waitForSelector('.mapbox svg');
+  await page.click('.locbtn');
+  await page.waitForTimeout(500);
+  lt = await locText(page);
+  check('location no signal: "暂时无法定位…仍在重试", map still usable', lt.includes('暂时无法定位') && await page.locator('.mk').count() > 10 && !(await meShown(page)), lt.slice(0, 40));
+  check('no page errors (6c)', !page.errors.length, page.errors.join('; '));
+  await page.context().close();
+
+  // optional local-preview raster (only when scripts/sitemap/warp-raster.py has been run locally)
+  if (fs.existsSync(path.join(ROOT, 'site/data/hd/index.json'))) {
+    page = await newPage(tBefore, [], null, { hd: true });
+    await page.click('#tab-map');
+    await page.waitForSelector('.mapbox svg.raster .hd image');
+    for (let i = 0; i < 4; i++) await page.click('.zoom button >> nth=0');
+    await page.waitForFunction(() => document.querySelectorAll('.hd .tiles image').length > 0);
+    const tiles = await page.$$eval('.hd .tiles image', t => t.map(x => x.dataset.k));
+    const loaded = await page.evaluate(() => Promise.all([...document.querySelectorAll('.hd .tiles image')].map(i => fetch(i.getAttribute('href')).then(r => r.ok))));
+    check('raster (local preview): full-res tiles load when zoomed in', tiles.length > 0 && tiles.every(k => k.startsWith('0/')) && loaded.every(Boolean), tiles.slice(0, 4).join(' '));
+    check('raster: overlay labels hidden over the image text', await page.$$eval('.mk .lbl', l => l.filter(x => getComputedStyle(x).display !== 'none').length) === 0
+      && await page.$eval('.bmnames', g => getComputedStyle(g).display) === 'none');
+    await page.screenshot({ path: path.join(OUT, 'g-raster.png') });
+    await page.click('.rastbtn');
+    check('raster: toggle back to the simplified map', !(await page.$eval('.mapbox svg', s => s.classList.contains('raster'))) && await page.locator('.hd .tiles image').count() === 0);
+    check('no page errors (6d)', !page.errors.length, page.errors.join('; '));
+    await page.context().close();
+  } else console.log('SKIP  raster checks (site/data/hd/ not generated)');
 }
 
 await browser.close();

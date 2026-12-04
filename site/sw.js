@@ -4,11 +4,15 @@
 // Bump VERSION whenever a shell file (html/css/js/icons/i18n) changes.
 // Note: Cloudflare Pages 308-redirects /index.html -> /, so we cache './' only,
 // and never store a redirected response (browsers reject those for navigations).
-const VERSION = 'v19';
+const VERSION = 'v20';
 const CACHE = 'wf-guide-' + VERSION;
 const IMG_CACHE = 'wf-img';
 const AV_CACHE = 'wf-avatars'; // not versioned: survives shell updates
 const AV_INDEX = 'avatars/index.json';
+// Optional high-res official map tiles (data/hd/): LOCAL PREVIEW ONLY, never deployed. When the
+// folder exists they are cached like avatars; when it doesn't (production), nothing happens.
+const HD_CACHE = 'wf-hd';
+const HD_INDEX = 'data/hd/index.json';
 const IMG_MAX = 250;
 const DATA = 'data/schedule.json';
 const ASSETS = [
@@ -63,6 +67,36 @@ async function downloadAvatars() {
   }
   return { bytes, failed, total: want.size };
 }
+const isJSON = r => r.ok && !r.redirected && /json/.test(r.headers.get('content-type') || '');
+async function downloadHd() {
+  let idx, text;
+  try { const r = await fetch(abs(HD_INDEX), { cache: 'reload' }); if (!isJSON(r)) return 0; text = await r.text(); idx = JSON.parse(text); } catch { return 0; }
+  if (!idx?.levels) return 0;
+  const cache = await caches.open(HD_CACHE);
+  const old = await cache.match(abs(HD_INDEX));
+  if (old && await old.text() !== text) for (const k of await cache.keys()) await cache.delete(k); // tiles were rebuilt
+  const files = [idx.overview.file, ...idx.levels.flatMap(l => Array.from({ length: l.cols * l.rows }, (_, i) => `${l.z}/${i % l.cols}_${Math.floor(i / l.cols)}.webp`))];
+  const have = new Set((await cache.keys()).map(k => k.url));
+  const todo = files.map(f => abs('data/hd/' + f)).filter(u => !have.has(u));
+  let bytes = 0;
+  for (let i = 0; i < todo.length; i += 16) await Promise.all(todo.slice(i, i + 16).map(async u => {
+    try { const r = await fetch(u); if (!r.ok || r.redirected) return; const b = await r.arrayBuffer(); bytes += b.byteLength;
+      await cache.put(u, new Response(b, { status: 200, headers: { 'content-type': 'image/webp' } })); } catch {}
+  }));
+  await cache.put(abs(HD_INDEX), new Response(text, { status: 200, headers: { 'content-type': 'application/json' } }));
+  return bytes;
+}
+async function hdCacheFirst(req) {
+  const cache = await caches.open(HD_CACHE);
+  const key = req.url.split('?')[0];
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  try {
+    const res = await fetch(req);
+    if (res.ok && !res.redirected && !/html/.test(res.headers.get('content-type') || '')) await cache.put(key, res.clone());
+    return res;
+  } catch { return new Response('', { status: 504 }); }
+}
 async function avatarsComplete() {
   const ids = await avatarIds();
   const n = (await (await caches.open(AV_CACHE)).keys()).length;
@@ -95,7 +129,8 @@ self.addEventListener('message', e => {
     e.waitUntil(downloadAll()
       .then(async bytes => {
         const av = await downloadAvatars();
-        port.postMessage({ ok: true, bytes: bytes + av.bytes, avatarsFailed: av.failed });
+        const hd = await downloadHd();
+        port.postMessage({ ok: true, bytes: bytes + av.bytes + hd, avatarsFailed: av.failed });
       })
       .catch(err => port.postMessage({ ok: false, error: String(err) })));
   }
@@ -167,6 +202,8 @@ self.addEventListener('fetch', e => {
       e.respondWith(caches.open(CACHE).then(c => c.match(abs('./'))).then(r => r || fetch(req)));
     } else if (rel === DATA || rel.startsWith('i18n/') || rel === 'data/bios-zh.json' || rel === 'data/basemap.json' || rel === AV_INDEX) {
       e.respondWith(staleWhileRevalidate(req, rel === DATA));
+    } else if (rel.startsWith('data/hd/')) {
+      e.respondWith(hdCacheFirst(req));
     } else if (rel.startsWith('avatars/')) {
       e.respondWith(avatarCacheFirst(req));
     } else {

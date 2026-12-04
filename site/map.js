@@ -12,6 +12,8 @@ const NEXT_STOPS = 5;               // numbered venues in "my next stops"
 const KIND_RANK = { set: 0, bookable: 1, hours: 2 };
 const SVGNS = 'http://www.w3.org/2000/svg';
 
+// My-location state (see “my location” below).
+const loc = { id: null, fix: null, err: '', first: false, el: h('div', { class: 'locbar', hidden: '' }) };
 const mapState = {
   mode: 'now',            // 'now' | '+30' | 'pick'
   pickDay: null, pickHM: '21:00',
@@ -174,11 +176,14 @@ function buildSvg() {
   const bm = mapState.base?.features || [];
   const svg = sv('svg', { class: 'map', role: 'img', 'aria-label': T('tabMap') });
   const g = sv('g', { class: 'bm' });
-  for (const f of bm) g.append(sv('path', { class: 'bm-' + f.k + (f.area ? ' area' : ''), d: pathD(f.c, f.area), 'vector-effect': 'non-scaling-stroke' }));
+  for (const f of bm) g.append(sv('path', { class: 'bm-' + f.k + (f.area ? ' area' : '') + (f.tone ? ' tone' + f.tone : ''), d: pathD(f.c, f.area), 'vector-effect': 'non-scaling-stroke' }));
+  // Venues that give their name to a district: at overview zoom the district label stands in for the stage label.
+  const distOf = new Set(bm.filter(f => f.k === 'dist' && f.v).map(f => f.v));
   // Place names from the official map (camps, gates, parking): constant on-screen size like markers.
   const names = sv('g', { class: 'bmnames' });
   const place = (k, en, zh, la, lo) => { const [x, y] = P(la, lo); names.append(sv('text', { class: 'pl pl-' + k, 'data-x': x, 'data-y': y, 'data-en': en, 'data-zh': zh })); };
-  for (const f of bm) if (f.en) {
+  for (const f of bm) if (f.en && f.at) place(f.k, f.en, f.zh, ...f.at);
+  else if (f.en) {
     const xs = f.c.map(p => p[0]), ys = f.c.map(p => p[1]);
     place(f.k, f.en, f.zh, xs.reduce((a, b) => a + b) / xs.length, ys.reduce((a, b) => a + b) / ys.length);
   }
@@ -199,7 +204,7 @@ function buildSvg() {
     if (v.poly) polys.append(sv('path', { class: 'vp', 'data-v': id, d: pathD(v.poly, true), 'vector-effect': 'non-scaling-stroke' }));
     const [x, y] = P(v.lat, v.lon);
     const nm = shortName(v.name) || v.name;
-    marks.append(sv('g', { class: 'mk t' + tier(id), 'data-t': tier(id), 'data-v': id, 'data-x': x, 'data-y': y },
+    marks.append(sv('g', { class: 'mk t' + tier(id), 'data-t': tier(id), 'data-v': id, 'data-x': x, 'data-y': y, 'data-dist': distOf.has(v.name) ? 1 : null },
       sv('circle', { class: 'hit', r: 16 }),
       sv('circle', { class: 'ring', r: 12 }),
       sv('circle', { class: 'dot', r: 5 }),
@@ -208,9 +213,52 @@ function buildSvg() {
   }
   // Main stages draw on top of minor ones.
   [...marks.children].sort((a, b) => b.dataset.t - a.dataset.t).forEach(m => marks.append(m));
-  svg.append(g, polys, names, pois, routeLine, marks);
+  // My location (drawn on top, never intercepts taps): accuracy circle, straight line to the selected stage, dot.
+  const me = sv('g', { class: 'me', hidden: '' },
+    sv('circle', { class: 'acc', r: 0, 'vector-effect': 'non-scaling-stroke' }),
+    sv('line', { class: 'beeline', 'vector-effect': 'non-scaling-stroke' }),
+    sv('g', { class: 'medot' }, sv('circle', { class: 'halo', r: 11 }), sv('circle', { r: 6 })));
+  const hd = mapState.hd && hdLayer();
+  svg.classList.toggle('raster', rasterOn());
+  svg.append(g, ...(hd ? [hd] : []), polys, names, pois, routeLine, marks, me);
   attachPanZoom(svg);
   return svg;
+}
+
+// High-res raster: an overview image plus tiles of the level matching the screen, loaded on demand.
+function hdLayer() {
+  const { P } = projection(), b = mapState.hd.bounds;
+  const [xa, ya] = P(b[0], b[1]), [xb, yb] = P(b[2], b[3]);
+  mapState.hdBox = { xa, ya, xb, yb };
+  return sv('g', { class: 'hd' },
+    sv('image', { href: 'data/hd/' + mapState.hd.overview.file, x: xa, y: ya, width: xb - xa, height: yb - ya, preserveAspectRatio: 'none' }),
+    sv('g', { class: 'tiles' }));
+}
+function updateTiles(svg, v, hgt, k) {
+  const g = svg.querySelector('.hd .tiles');
+  if (!g) return;
+  const want = new Set();
+  if (rasterOn()) {
+    const hd = mapState.hd, { xa, ya, xb } = mapState.hdBox, dev = k / (window.devicePixelRatio || 1);
+    const ovm = (xb - xa) / hd.overview.w;
+    // coarsest level that is still about as sharp as the screen (else the finest)
+    const lv = [...hd.levels].sort((a, b) => b.mpp - a.mpp).find(l => (xb - xa) / l.w <= dev * 1.25) || hd.levels[0];
+    const m = (xb - xa) / lv.w;
+    if (dev < ovm * 0.9) {
+      const ts = hd.tile * m, x0 = v.cx - v.w / 2, y0 = v.cy - hgt / 2;
+      const c0 = Math.max(0, Math.floor((x0 - xa) / ts)), c1 = Math.min(lv.cols - 1, Math.floor((x0 + v.w - xa) / ts));
+      const r0 = Math.max(0, Math.floor((y0 - ya) / ts)), r1 = Math.min(lv.rows - 1, Math.floor((y0 + hgt - ya) / ts));
+      if ((c1 - c0 + 1) * (r1 - r0 + 1) <= 120) for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) {
+        const key = `${lv.z}/${c}_${r}`;
+        want.add(key);
+        if (!g.querySelector(`[data-k="${key}"]`)) {
+          const w = Math.min(hd.tile, lv.w - c * hd.tile) * m, ht = Math.min(hd.tile, lv.h - r * hd.tile) * m;
+          g.append(sv('image', { 'data-k': key, href: `data/hd/${key}.webp`, x: xa + c * ts, y: ya + r * ts, width: w + .05, height: ht + .05, preserveAspectRatio: 'none' }));
+        }
+      }
+    }
+  }
+  for (const im of [...g.children]) if (!want.has(im.dataset.k)) im.remove();
 }
 
 // ---------- view box / pan / zoom ----------
@@ -234,25 +282,31 @@ function applyView() {
   const hgt = v.w * r.height / r.width;
   svg.setAttribute('viewBox', `${v.cx - v.w / 2} ${v.cy - hgt / 2} ${v.w} ${hgt}`);
   const k = v.w / r.width; // metres per CSS px: markers keep a constant on-screen size
-  for (const m of svg.querySelectorAll('.mk, .pl, .poi')) m.setAttribute('transform', `translate(${m.dataset.x},${m.dataset.y}) scale(${k})`);
+  for (const m of svg.querySelectorAll('.mk, .pl, .poi, .medot')) m.setAttribute('transform', `translate(${m.dataset.x},${m.dataset.y}) scale(${k})`);
   svg.dataset.z = v.w < 260 ? '3' : v.w < 520 ? '2' : v.w < 1100 ? '1' : '0';
+  updateTiles(svg, v, hgt, k);
   declutter(svg, v, r, k);
 }
 // Hide stage labels that would overlap a more important one (approximate boxes, no layout reads).
 function declutter(svg, v, r, k) {
   const z = +svg.dataset.z, x0 = v.cx - v.w / 2, y0 = v.cy - v.w * r.height / r.width / 2;
-  const fs = z <= 1 ? 11 : 12, cands = [];
+  const fs = z <= 1 ? 11 : 12, cands = [], placed = [];
+  // District names (shown at z 0–1) block stage labels underneath them.
+  if (z <= 1) for (const t of svg.querySelectorAll('.pl-dist')) {
+    const sx = (t.dataset.x - x0) / k, sy = (t.dataset.y - y0) / k, hw = t.textContent.length * 4.6;
+    placed.push([sx - hw, sy - 11, sx + hw, sy + 4]);
+  }
   for (const m of svg.querySelectorAll('.mk')) {
     const c = m.classList, t = +m.dataset.t;
     const pri = c.contains('sel') || c.contains('stop') ? 0 : c.contains('live') && z >= 2 ? 1 : t === 1 ? 2 : t === 2 && z >= 2 ? 3 : z >= 3 ? 4 : -1;
     const lbl = m.querySelector('.lbl');
     lbl.classList.remove('hid');
     if (pri < 0) continue;
+    if (pri > 1 && z <= 1 && m.dataset.dist) { lbl.classList.add('hid'); continue; }
     const sx = (m.dataset.x - x0) / k, sy = (m.dataset.y - y0) / k;
     cands.push({ lbl, pri, b: [sx + 8, sy - fs * .8, sx + 10 + lbl.textContent.length * fs * .56, sy + fs * .45] });
   }
   cands.sort((a, b) => a.pri - b.pri);
-  const placed = [];
   for (const c of cands) {
     if (c.pri > 0 && placed.some(p => c.b[0] < p[2] && p[0] < c.b[2] && c.b[1] < p[3] && p[1] < c.b[3])) c.lbl.classList.add('hid');
     else placed.push(c.b);
@@ -263,6 +317,13 @@ function centreOn(vid) {
   if (!v?.geo) return;
   const [x, y] = projection().P(v.lat, v.lon);
   mapState.view = clampView({ cx: x, cy: y, w: Math.min(mapState.view?.w || 400, 320) });
+  // Location on: frame both "me" and the stage so the straight-line guide is visible end to end.
+  if (loc.fix && onSite()) {
+    const [mx, my] = projection().P(loc.fix.lat, loc.fix.lon), box = mapState.svg?.getBoundingClientRect();
+    const asp = box?.width && box.height ? box.width / box.height : .8;
+    const w = Math.max(320, Math.abs(mx - x) * 1.35 + 80, (Math.abs(my - y) * 1.35 + 80) * asp);
+    mapState.view = clampView({ cx: (x + mx) / 2, cy: (y + my) / 2, w: Math.min(w, projection().lim.wMax) });
+  }
   applyView();
 }
 function zoomBy(f, ax, ay) { // ax/ay: anchor in metres (default: centre)
@@ -336,7 +397,15 @@ async function loadBasemap() {
   if (mapState.base) return;
   try { mapState.base = await getJSON('data/basemap.json'); } catch { mapState.base = { features: [] }; }
   mapState.proj = null; // pan limits depend on the basemap extent
+  // Optional high-resolution raster of the official map (LOCAL PREVIEW ONLY: produced by
+  // scripts/sitemap/warp-raster.py into the gitignored data/hd/, never deployed). Absent → vector map.
+  try {
+    const r = await fetch('data/hd/index.json');
+    const j = r.ok && /json/.test(r.headers.get('content-type') || '') ? await r.json() : null;
+    mapState.hd = j?.levels?.length && j.bounds ? j : null;
+  } catch { mapState.hd = null; }
 }
+const rasterOn = () => !!mapState.hd && localStorage.getItem('wf-raster') !== '0';
 
 function timeControls(t) {
   const btn = (mode, label) => h('button', { type: 'button', 'aria-pressed': String(mapState.mode === mode), 'data-mode': mode,
@@ -472,7 +541,7 @@ async function renderMap() {
   // time change) can't interrupt a pan/pinch/tap in progress.
   if (!mapState.svg || !view.querySelector('.mapbox')) {
     mapState.svg = buildSvg();
-    view.replaceChildren(h('div', { class: 'ctlwrap' }), mapBox(), h('div', { class: 'below' }));
+    view.replaceChildren(h('div', { class: 'ctlwrap' }), mapBox(), loc.el, h('div', { class: 'below' }));
   }
   view.querySelector('.legend').replaceWith(legend());
   view.querySelector('.ctlwrap').replaceChildren(timeControls(t));
@@ -482,6 +551,7 @@ async function renderMap() {
     mapState.mine ? myNextList(t, items, stops) : onNowList(t),
     h('p', { class: 'small muted geo-note' }, T('geoNote')));
   updateMarks(t, stops);
+  updateLoc();
   applyView();
   if (mapState.fly && mapState.sel) centreOn(mapState.sel);
   mapState.fly = false;
@@ -493,8 +563,20 @@ function mapBox() {
     h('div', { class: 'zoom' },
       h('button', { type: 'button', 'aria-label': T('zoomIn'), onclick: () => zoomBy(1 / 1.6) }, '+'),
       h('button', { type: 'button', 'aria-label': T('zoomOut'), onclick: () => zoomBy(1.6) }, '−'),
-      h('button', { type: 'button', 'aria-label': T('resetView'), onclick: () => { mapState.view = fitView(); applyView(); } }, '⤢')),
-    h('div', { class: 'attrib' }, h('a', { href: 'https://wonderfruit.co/2026/map', rel: 'noopener', target: '_blank' }, T('mapSrc'))),
+      h('button', { type: 'button', 'aria-label': T('resetView'), onclick: () => { mapState.view = fitView(); applyView(); } }, '⤢'),
+      h('button', { type: 'button', class: 'locbtn', 'aria-label': T('locBtn'), title: T('locBtn'), onclick: locate },
+        sv('svg', { viewBox: '-12 -12 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
+          sv('circle', { r: 6.5, fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }), sv('circle', { r: 2.6, fill: 'currentColor' }),
+          sv('path', { d: 'M0-11v4M0 7v4M-11 0h4M7 0h4', stroke: 'currentColor', 'stroke-width': 2 })))),
+    mapState.hd && h('button', { type: 'button', class: 'rastbtn' + (rasterOn() ? ' on' : ''), 'aria-pressed': String(rasterOn()), title: T('rasterToggle'), onclick: e => {
+      localStorage.setItem('wf-raster', rasterOn() ? '0' : '1');
+      const b = e.currentTarget;
+      mapState.svg.classList.toggle('raster', rasterOn());
+      b.classList.toggle('on', rasterOn()); b.setAttribute('aria-pressed', String(rasterOn()));
+      b.closest('.mapbox').querySelector('.attrib a').textContent = T(rasterOn() ? 'mapSrcHd' : 'mapSrc');
+      applyView();
+    } }, T('rasterBtn')),
+    h('div', { class: 'attrib' }, h('a', { href: 'https://wonderfruit.co/2026/map', rel: 'noopener', target: '_blank' }, T(rasterOn() ? 'mapSrcHd' : 'mapSrc'))),
     h('div', { class: 'legend' }));
 }
 function legend() {
@@ -510,6 +592,91 @@ function facilityKey() {
   const ks = Object.keys(POI_SYM).filter(k => have.has(k));
   return ks.length ? h('div', { class: 'fkey' }, ks.map(k => h('span', null,
     sv('svg', { class: 'poi-' + k, viewBox: '-8 -8 16 16', width: 16, height: 16, 'aria-hidden': 'true' }, POI_SYM[k]()), T(POI_KEY[k])))) : null;
+}
+
+// ---------- my location: straight-line guidance (no walking routes) ----------
+// There is no verified, connected walking network for the festival site (the official map is
+// illustrated; OSM only has a few farm tracks), so we only show direction + straight-line distance.
+// Everything here is optional: denial, no signal or being off site never affect the map or timetable.
+const geoOK = () => 'geolocation' in navigator && window.isSecureContext !== false;
+function locate() {
+  if (loc.id != null) { if (loc.fix && onSite()) centreOnMe(); return; }
+  if (!geoOK()) { loc.err = 'unsupported'; updateLoc(); return; }
+  loc.err = ''; loc.first = true;
+  loc.id = navigator.geolocation.watchPosition(p => {
+    const c = p.coords;
+    loc.fix = { lat: c.latitude, lon: c.longitude, acc: Math.max(1, c.accuracy || 0), at: Date.now() };
+    loc.err = '';
+    if (loc.first) { loc.first = false; if (onSite()) centreOnMe(); }
+    updateLoc();
+  }, e => {
+    loc.err = e.code === 1 ? 'denied' : e.code === 3 ? 'timeout' : 'unavailable';
+    if (e.code === 1) stopLoc(true); else updateLoc(); // no signal: keep watching, keep the last fix
+  }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
+  updateLoc();
+}
+function stopLoc(keepErr) {
+  if (loc.id != null) navigator.geolocation.clearWatch(loc.id);
+  loc.id = null; loc.fix = null;
+  if (!keepErr) loc.err = '';
+  updateLoc();
+}
+function onSite() {
+  if (!loc.fix) return false;
+  const { lim } = projection(), [x, y] = projection().P(loc.fix.lat, loc.fix.lon);
+  return x > lim.x0 - 400 && x < lim.x1 + 400 && y > lim.y0 - 400 && y < lim.y1 + 400;
+}
+function centreOnMe() {
+  const [x, y] = projection().P(loc.fix.lat, loc.fix.lon);
+  mapState.view = clampView({ cx: x, cy: y, w: Math.min(mapState.view?.w || 400, 400) });
+  applyView();
+}
+const fmtDist = m => m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`;
+function updateLoc() {
+  const el = loc.el, svg = mapState.svg, me = svg?.querySelector('.me');
+  svg?.closest('.mapbox')?.querySelector('.locbtn')?.classList.toggle('on', loc.id != null);
+  const f = loc.fix, here = f && onSite();
+  if (me) {
+    me.toggleAttribute('hidden', !here);
+    if (here) {
+      const [x, y] = projection().P(f.lat, f.lon);
+      const acc = me.querySelector('.acc');
+      acc.setAttribute('cx', x); acc.setAttribute('cy', y); acc.setAttribute('r', Math.min(f.acc, 2000));
+      const dot = me.querySelector('.medot');
+      dot.dataset.x = x; dot.dataset.y = y; dot.classList.toggle('poor', f.acc > 100);
+      const v = mapState.sel && state.data.venues[mapState.sel], line = me.querySelector('.beeline');
+      line.toggleAttribute('hidden', !v?.geo);
+      if (v?.geo) { const [vx, vy] = projection().P(v.lat, v.lon); line.setAttribute('x1', x); line.setAttribute('y1', y); line.setAttribute('x2', vx); line.setAttribute('y2', vy); }
+      applyView();
+    }
+  }
+  const on = loc.id != null || loc.err;
+  el.toggleAttribute('hidden', !on);
+  if (!on) { el.replaceChildren(); return; }
+  const lines = [];
+  if (loc.err === 'denied') lines.push(h('p', { class: 'warn' }, T('locDenied')));
+  else if (loc.err === 'unsupported') lines.push(h('p', { class: 'warn' }, T('locUnsupported')));
+  else if (!f) lines.push(h('p', null, loc.err ? T('locUnavail') : T('locWaiting')));
+  else if (!here) {
+    const [x, y] = projection().P(f.lat, f.lon), { fit } = projection();
+    const km = Math.hypot(x - (fit.x0 + fit.x1) / 2, y - (fit.y0 + fit.y1) / 2) / 1000;
+    lines.push(h('p', null, T('locOff', { km: km < 10 ? km.toFixed(1) : Math.round(km) })));
+  } else {
+    const age = Math.round((Date.now() - f.at) / 60000);
+    lines.push(h('p', { class: f.acc > 100 ? 'warn' : '' }, T(f.acc > 100 ? 'locPoor' : 'locAcc', { m: Math.round(f.acc) }),
+      age >= 2 ? T('locStale', { n: age }) : '', loc.err ? ' · ' + T('locUnavail') : ''));
+    const v = mapState.sel && state.data.venues[mapState.sel];
+    if (v?.geo) {
+      const [x, y] = projection().P(f.lat, f.lon), [vx, vy] = projection().P(v.lat, v.lon);
+      const d = Math.hypot(vx - x, vy - y), deg = (Math.round(Math.atan2(vx - x, -(vy - y)) * 180 / Math.PI) + 360) % 360;
+      const nm = shortName(v.name) || v.name;
+      lines.push(h('p', { class: 'locto' }, d <= Math.max(25, f.acc) ? T('locNear', { v: nm })
+        : T('locTo', { v: nm, d: fmtDist(d), dir: T('dirs').split(',')[Math.round(deg / 45) % 8], deg })));
+    } else lines.push(h('p', { class: 'muted' }, T('locPick')));
+    lines.push(h('p', { class: 'muted small' }, T('locLine')));
+  }
+  el.replaceChildren(h('div', { class: 'loctext' }, lines),
+    h('button', { type: 'button', class: 'linkbtn', onclick: () => stopLoc() }, loc.id != null ? T('locStop') : T('locClose')));
 }
 
 // ---------- clash comparison ----------
