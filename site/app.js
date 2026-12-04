@@ -110,6 +110,7 @@ function renderChrome() {
   renderVenues();
   renderInstall();
   renderDownloadStatus();
+  renderImport();
 }
 
 // Stage chips: only places with something on the selected day, busiest first.
@@ -177,6 +178,126 @@ function migrateFavs() {
   }
   LS.set('favs', [...state.favs]);
 }
+// ---------- import a schedule shared from wonderfruit.co ----------
+// "Share my schedule" on wonderfruit.co gives wonderfruit.co/schedule?id=<uuid>.
+// The official site reads that list from this public API (CORS *): it returns
+// { firstname, schedules: [official session ids] }. Our sessions keep those ids
+// in `u` (comma-separated when duplicates were merged), so we can match them.
+const SHARE_API = 'https://4aduywkbm1.execute-api.ap-southeast-1.amazonaws.com/prod/schedule?uid=ap-southeast-1:';
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const imp = { status: '', res: null, sync: LS.get('officialSync', null), note: '' };
+function shareId(text) {
+  const t = String(text || '').trim();
+  const m = t.match(new RegExp('[?&]id=(' + UUID.source + ')', 'i')) || t.match(UUID);
+  return m ? (m[1] || m[0]).toLowerCase() : '';
+}
+function sessionsByUid() {
+  const m = new Map();
+  for (const s of state.data.sessions) for (const u of (s.u || '').split(',')) if (u) m.set(u, s);
+  return m;
+}
+async function fetchShare(id) {
+  const r = await fetch(SHARE_API + id, { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  const ids = [...new Set((j.schedules || []).map(String))];
+  const by = sessionsByUid();
+  const found = ids.map(u => by.get(u)).filter(Boolean);
+  return { id, name: (j.firstname || '').trim(), ids, missing: ids.length - found.length,
+    sessions: [...new Set(found)].sort((a, b) => a.start.localeCompare(b.start)) };
+}
+async function runImport(text) {
+  const id = shareId(text);
+  if (!id) { imp.status = 'bad'; return renderImport(); }
+  if (navigator.onLine === false) { imp.status = 'offline'; return renderImport(); }
+  imp.status = 'loading'; imp.res = null; renderImport();
+  try { imp.res = await fetchShare(id); imp.status = 'ok'; }
+  catch (e) { console.warn(e); imp.status = 'fail'; }
+  renderImport();
+}
+function favsChanged() {
+  LS.set('favs', [...state.favs]); mapState.clashes = null;
+  if (!$('#list-view').hidden) renderList();
+}
+// Star every matched session and remember the share, so later visits keep the
+// favourites in step with the official list (adds new picks, drops removed ones).
+function starAllAndSync(res) {
+  const keys = {};
+  for (const s of res.sessions) state.favs.add(favKey(s));
+  const by = sessionsByUid();
+  for (const u of res.ids) { const s = by.get(u); if (s) keys[u] = favKey(s); }
+  imp.sync = { id: res.id, name: res.name, keys, at: new Date().toISOString() };
+  LS.set('officialSync', imp.sync);
+  imp.note = T('importAdded', { n: res.sessions.length });
+  favsChanged(); renderImport();
+}
+// Re-read the linked share. `keys` maps official id -> the favourite key we set,
+// so a session the user un-starred by hand is left alone, removed picks are
+// un-starred, new picks starred, and a pick whose time moved follows it.
+async function syncOfficial(manual) {
+  const cur = imp.sync;
+  if (!cur) return;
+  if (navigator.onLine === false) { if (manual) { imp.note = T('importOffline'); renderImport(); } return; }
+  try {
+    const res = await fetchShare(cur.id);
+    const by = sessionsByUid(), keys = {}, now = new Set(res.ids);
+    let add = 0, del = 0;
+    for (const u of res.ids) {
+      const s = by.get(u);
+      if (!s) { if (cur.keys[u]) keys[u] = cur.keys[u]; continue; }
+      const k = favKey(s), prev = cur.keys[u];
+      if (!prev) { if (!state.favs.has(k)) { state.favs.add(k); add++; } }
+      else if (prev !== k && state.favs.has(prev)) { state.favs.delete(prev); state.favs.add(k); }
+      keys[u] = k;
+    }
+    for (const [u, k] of Object.entries(cur.keys)) if (!now.has(u) && state.favs.has(k)) { state.favs.delete(k); del++; }
+    imp.sync = { ...cur, name: res.name || cur.name, keys, at: new Date().toISOString() };
+    LS.set('officialSync', imp.sync);
+    favsChanged();
+    imp.note = manual || add || del ? T('importSyncChanged', { add, del }) : '';
+  } catch (e) { console.warn(e); if (manual) imp.note = T('importFail'); }
+  renderImport();
+}
+function renderImport() {
+  const box = $('#import');
+  if (!box || !state.t) return;
+  const input = h('textarea', { id: 'import-text', rows: '2', placeholder: T('importPlaceholder'), 'aria-label': T('importTitle') });
+  input.value = imp.text || '';
+  input.oninput = e => { imp.text = e.target.value; };
+  const kids = [h('h2', null, T('importTitle')), h('p', { class: 'small muted' }, T('importHint')),
+    h('form', { class: 'import-form', onsubmit: e => { e.preventDefault(); runImport(input.value); } },
+      input, h('button', { type: 'submit', class: 'dl', disabled: imp.status === 'loading' }, T(imp.status === 'loading' ? 'importLoading' : 'importBtn')))];
+  if (['bad', 'offline', 'fail'].includes(imp.status)) kids.push(h('p', { class: 'small err' }, T('import' + imp.status[0].toUpperCase() + imp.status.slice(1))));
+  const r = imp.status === 'ok' && imp.res;
+  if (r) {
+    const who = r.name ? T('importResult', { name: r.name, n: r.sessions.length }) : T('importResultAnon', { n: r.sessions.length });
+    let lastDay = '';
+    const rows = [];
+    for (const s of r.sessions) {
+      if (s.day !== lastDay) { rows.push(h('li', { class: 'iday' }, dayLabel(s.day, true))); lastDay = s.day; }
+      const a = state.data.artists[s.a], v = state.data.venues[s.v];
+      rows.push(h('li', null, h('span', { class: 'it' }, timeText(s)),
+        h('a', { href: '#a/' + s.a }, a.name), v && h('span', { class: 'muted' }, ' · ' + v.name), starBtn(s)));
+    }
+    const synced = imp.sync?.id === r.id;
+    kids.push(h('div', { class: 'import-res' }, h('h3', null, who),
+      r.missing ? h('p', { class: 'small muted' }, T('importMissing', { n: r.missing })) : null,
+      h('ul', null, rows),
+      r.sessions.length && h('button', { type: 'button', class: 'dl alt', onclick: () => starAllAndSync(r) }, T(synced ? 'importStarAgain' : 'importAddAll'))));
+  }
+  if (imp.sync) {
+    const at = new Date(imp.sync.at).toLocaleString(state.lang === 'zh' ? 'zh-CN' : 'en-GB', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' });
+    kids.push(h('p', { class: 'small import-sync' },
+      T(imp.sync.name ? 'importSynced' : 'importSyncedAnon', { name: imp.sync.name, time: at }), ' ',
+      h('button', { type: 'button', class: 'linkbtn', onclick: () => syncOfficial(true) }, T('importSyncNow')), ' · ',
+      h('button', { type: 'button', class: 'linkbtn', onclick: () => { imp.sync = null; LS.set('officialSync', null); imp.note = ''; renderImport(); } }, T('importUnlink'))));
+  }
+  if (imp.note) kids.push(h('p', { class: 'small muted' }, imp.note));
+  const focused = document.activeElement?.id === 'import-text';
+  box.replaceChildren(...kids.filter(Boolean));
+  if (focused) $('#import-text').focus();
+}
+
 // Stage name as a button that opens the map centred on that stage.
 const venueBtn = (vid, cls = 'where') => h('button', { class: cls, type: 'button', 'data-v': vid,
   onclick: e => { e.stopPropagation(); mapState.sel = vid; mapState.fly = true; go('#map/' + vid); } }, state.data.venues[vid].name);
@@ -604,6 +725,10 @@ async function boot() {
   addEventListener('hashchange', route);
 
   renderChrome(); renderList(); route();
+  // wondermap.live/?id=<uuid> (same query as the official share link) opens the import with it.
+  const qid = shareId(location.search);
+  if (qid) { imp.text = 'https://wonderfruit.co/schedule?id=' + qid; runImport(imp.text); }
+  syncOfficial(false);
   setInterval(() => { // refresh "now" marks
     if (!$('#list-view').hidden) renderList();
     else if (!$('#map-view').hidden && mapState.mode !== 'pick') renderMap();

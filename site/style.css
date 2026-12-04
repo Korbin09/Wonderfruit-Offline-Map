@@ -248,6 +248,22 @@ details.orig .bio { margin-top: .3rem; background: transparent; }
 .about details { margin-top: .45rem; }
 .about summary { cursor: pointer; color: var(--ink); font-weight: 500; }
 .about details p { margin: .25rem 0 0; }
+.import { width: 100%; max-width: 32rem; text-align: left; margin-bottom: 1.2rem; padding: 1rem; border-radius: 1rem; background: var(--sage-ll); border: 1px solid var(--line); }
+.import h2 { font-size: 1rem; margin: 0; color: var(--sage-dd); }
+.import-form { display: flex; flex-direction: column; gap: .4rem; margin-top: .6rem; }
+.import textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: .9rem; padding: .55rem .7rem; border-radius: .7rem;
+  border: 1px solid var(--axis); background: var(--card); color: var(--ink); resize: vertical; }
+.import .dl { max-width: none; margin-top: 0; }
+.import .err { color: var(--hot); }
+.import-res h3 { font-size: .95rem; margin: .9rem 0 .3rem; }
+.import-res ul { list-style: none; padding: 0; margin: 0 0 .6rem; font-size: .88rem; }
+.import-res li { position: relative; padding: .35rem 2rem .35rem 0; border-bottom: 1px solid var(--line); }
+.import-res li.iday { font-weight: 600; color: var(--sage-dd); border: 0; padding-top: .7rem; }
+.import-res .it { display: inline-block; min-width: 6.3rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.import-res a { color: var(--ink); font-weight: 500; }
+.import-res .star { position: absolute; right: 0; top: .2rem; }
+.import-sync { color: var(--sage-dd); margin-top: .6rem !important; }
+.linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--sage-d); text-decoration: underline; cursor: pointer; }
 .dl { width: 100%; max-width: 24rem; padding: .8rem; border-radius: .9rem; border: 0; background: var(--sage-dd); color: var(--bg);
   font-weight: 600; cursor: pointer; margin-top: .5rem; font-size: 1rem; }
 .dl.alt { background: var(--sage); color: var(--on-sage); }

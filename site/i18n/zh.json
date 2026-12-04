@@ -156,5 +156,24 @@
       "Wonderfruit 2026 地图在哪里？",
       "点页面底部的“地图”。地图上显示每个舞台正在演出和下一场的内容，以及厕所、医疗点、饮水点、ATM 和信息帐篷，离线也能用。"
     ]
-  ]
+  ],
+  "importTitle": "导入官方分享的日程",
+  "importHint": "在 wonderfruit.co 的 My Schedule 里点分享，把得到的链接（或整段分享文字）粘贴到这里：会匹配到本站的场次，可一键加入收藏并保持同步。需要联网。",
+  "importPlaceholder": "粘贴分享链接，如 https://wonderfruit.co/schedule?id=…",
+  "importBtn": "匹配",
+  "importLoading": "正在读取官方分享…",
+  "importBad": "没有找到分享 ID，请粘贴完整的 wonderfruit.co/schedule?id=… 链接。",
+  "importOffline": "需要联网才能读取官方分享。",
+  "importFail": "读取失败：分享不存在，或官网暂时无法访问。",
+  "importResult": "{name} 的日程 · {n} 场",
+  "importResultAnon": "分享的日程 · {n} 场",
+  "importMissing": "另有 {n} 场暂未在本站数据中找到（官网可能刚更新，本站每 6 小时同步一次）。",
+  "importAddAll": "全部加入收藏并保持同步",
+  "importStarAgain": "重新全部加入收藏",
+  "importAdded": "已将 {n} 场加入收藏。",
+  "importSynced": "已与 {name} 的官方日程同步 · {time}",
+  "importSyncedAnon": "已与官方分享的日程同步 · {time}",
+  "importSyncNow": "立即同步",
+  "importUnlink": "取消同步",
+  "importSyncChanged": "同步完成：新增 {add} 场，移除 {del} 场。"
 }

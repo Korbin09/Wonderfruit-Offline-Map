@@ -15,6 +15,7 @@ An unofficial, open-source, offline-first schedule for Wonderfruit 2026. Chinese
   - 日程里点舞台名 → 地图居中并高亮该舞台；地图上点舞台 → 当前艺人、剩余时间、下一场和简介，可跳回该舞台日程
   - “现在 / 30 分钟后 / 选时间”切换，按曼谷时间显示各舞台状态，处理跨午夜、舞台空档和结束时间未公布
   - “只看我的下一站”：高亮还赶得上的收藏场次及所在舞台（按顺序编号连线）；收藏撞场显示实际重叠分钟，可并排对比两位艺人的简介
+- 页面底部“导入官方分享的日程”：粘贴 wonderfruit.co 的 My Schedule 分享链接（`wonderfruit.co/schedule?id=…`，或整段分享文字），按官方场次 ID 匹配到本站场次，可一键全部收藏并“保持同步”（之后每次联网打开都会重新读取：官方新增的场次自动收藏、移除的取消收藏，手动取消过的不会再加回来，时间改了会跟着改）。也可以直接打开 `https://wondermap.live/?id=<分享 ID>`。读取分享需要联网（官网公开接口，允许跨域），匹配和收藏在本机完成
 - 页面底部“保存到手机桌面”按钮（Android 直接弹出安装，iPhone 显示操作步骤）
 
 SEO：`index.html` 里有标题/描述/关键词（Wonderfruit timetable、schedule、set times、lineup、offline map 等）、canonical、Open Graph、JSON-LD（WebSite + WebApplication + FAQPage），页脚有可被抓取的“关于本站 + 常见问题”（随界面语言切换，静态 HTML 为英文）；`site/robots.txt` 和 `site/sitemap.xml` 指向 https://wondermap.live/ （正式域名，再换域名时要一起改）。
@@ -69,6 +70,7 @@ ANTHROPIC_API_KEY=… node scripts/translate-bios.mjs api   # 用 Claude API 翻
 mkdir -p /tmp/pw && (cd /tmp/pw && npm i playwright)
 PW_DIR=/tmp/pw node tests/offline-test.mjs   # 含断网后打开地图、点从未打开过的舞台
 PW_DIR=/tmp/pw node tests/map-test.mjs       # 地图⇄日程互跳、跨午夜、空档、未公布结束时间、收藏撞场（假时钟）
+PW_DIR=/tmp/pw node tests/import-test.mjs    # 导入官方分享日程（模拟官方接口）：匹配、全部收藏、同步增删、?id= 链接
 SITE_URL=https://wondermap.live/ PW_DIR=/tmp/pw node tests/offline-test.mjs   # 测线上
 ```
 
@@ -85,6 +87,7 @@ scripts/render-images.mjs    由 icons/icon.svg（变色龙 logo）渲染 PNG �
 site/                        静态站点（index.html、app.js、map.js（地图/现在/下一站/撞场对比）、style.css、sw.js、i18n/、data/、avatars/、fonts/ 内置 Jost 字体，OFL 许可）
 tests/offline-test.mjs       离线端到端测试
 tests/map-test.mjs           地图功能端到端测试
+tests/import-test.mjs        导入官方分享日程测试
 docs/PROGRESS.md             开发日志
 ```
 

@@ -156,5 +156,24 @@
       "Where can I find the Wonderfruit 2026 map?",
       "Tap “Map” at the bottom of the page. It shows every stage with who is on now and what is next, plus toilets, first aid, water refill points, ATMs and the info tent, and it works offline."
     ]
-  ]
+  ],
+  "importTitle": "Import a schedule shared from wonderfruit.co",
+  "importHint": "On wonderfruit.co, open My Schedule and tap share, then paste the link (or the whole message) here. Sessions are matched to this guide and can be starred in one tap and kept in sync. Needs a connection.",
+  "importPlaceholder": "Paste the share link, e.g. https://wonderfruit.co/schedule?id=…",
+  "importBtn": "Match",
+  "importLoading": "Loading the shared schedule…",
+  "importBad": "No share id found. Paste the full wonderfruit.co/schedule?id=… link.",
+  "importOffline": "You need a connection to load a shared schedule.",
+  "importFail": "Couldn’t load it: the share doesn’t exist or wonderfruit.co is unreachable.",
+  "importResult": "{name}’s schedule · {n} sessions",
+  "importResultAnon": "Shared schedule · {n} sessions",
+  "importMissing": "{n} more aren’t in this guide’s data yet (the official site may have just changed; we sync every 6 hours).",
+  "importAddAll": "Star all & keep in sync",
+  "importStarAgain": "Star all again",
+  "importAdded": "Starred {n} sessions.",
+  "importSynced": "Synced with {name}’s official schedule · {time}",
+  "importSyncedAnon": "Synced with the shared official schedule · {time}",
+  "importSyncNow": "Sync now",
+  "importUnlink": "Stop syncing",
+  "importSyncChanged": "Synced: {add} added, {del} removed."
 }

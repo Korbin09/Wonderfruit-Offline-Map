@@ -224,13 +224,20 @@ function build(artistsData) {
         ...(t.overnight ? { overnight: true } : {}),
         ...(s.all_day ? { allDay: true } : {}),
         kind: s.type === 'operating_hours' ? 'hours' : s.type === 'bookable' ? 'bookable' : 'set',
+        // Official session id: matches the ids in schedules shared from wonderfruit.co/schedule?id=…
+        ...(s._uid ? { u: String(s._uid) } : {}),
       });
     }
   }
   sessions.sort((x, y) => x.start.localeCompare(y.start) || artists[x.a].name.localeCompare(artists[y.a].name));
-  // Drop duplicate rows (same artist, venue, start, end)
-  const seen = new Set();
-  const uniq = sessions.filter(s => { const k = [s.a, s.v, s.start, s.end].join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
+  // Drop duplicate rows (same artist, venue, start, end); keep every official
+  // session id on the surviving row (comma-separated) so shared schedules still match.
+  const seen = new Map();
+  const uniq = sessions.filter(s => {
+    const k = [s.a, s.v, s.start, s.end].join('|'), first = seen.get(k);
+    if (first) { if (s.u) first.u = first.u ? first.u + ',' + s.u : s.u; return false; }
+    seen.set(k, s); return true;
+  });
   applyManualGeo(venues);
   return { artists, venues, sessions: uniq };
 }

@@ -405,3 +405,31 @@
   - 线上的检查结果见提交后的检查。
   - 微信、X、Facebook 实际分享时的卡片效果未验证；Facebook 可以用 Sharing Debugger 刷新缓存。
 - 下一步：可选，等用户确认 logo 风格后再微调。
+
+## 2026-12-04 · 第 19 轮：导入 / 同步官方分享的日程
+
+- 决定：
+  - 官方分享链接 `wonderfruit.co/schedule?id=<uuid>` 的页面由前端调用公开接口 `https://4aduywkbm1.execute-api.ap-southeast-1.amazonaws.com/prod/schedule?uid=ap-southeast-1:<uuid>`，返回 `{firstname, schedules:[官方场次 _uid]}`，带 `access-control-allow-origin: *`，所以静态站可以直接在浏览器里调用，不需要后端。
+  - 场次 `_uid` 在 /directory 数据的 `content.schedules[]._uid` 里。抓取脚本现在把它写进 `sessions[].u`；去重合并时多个 uid 用逗号拼接。schedule.json 增加约 60 KB。
+  - 页脚最上方加了“导入官方分享的日程”框：
+    - 输入框接受链接或整段分享文字，优先取 `?id=` 后面的 UUID，否则取文中第一个 UUID。
+    - 显示“{名字} 的日程 · N 场”，按节日日分组列出，每行可以单独加星。
+    - 本站暂时没有的场次只显示数量提示。
+  - “全部加入收藏并保持同步”会把 `{id, name, keys: 官方uid→收藏键, at}` 存进 `wf.officialSync`。之后每次联网打开都静默同步一次，也可以点“立即同步”或“取消同步”：
+    - 官方新增的场次 → 自动收藏；
+    - 官方移除的场次 → 取消收藏；
+    - 用户手动取消过的不会再加回来；
+    - 时间改了 → 收藏键跟着迁移；
+    - 读取失败 → 不改动收藏。
+  - 只关联一个分享，即用户自己的；看朋友的分享时可以只逐个加星、不关联。
+  - 打开 `wondermap.live/?id=<uuid>` 会直接导入（和官方链接用同一个参数，换掉域名就能用）。
+  - 分享者的名字只在本机显示和保存，不发送到别处。
+- 文件：`scripts/fetch-schedule.mjs`（`u` 字段）、`site/data/schedule.json`（已重新抓取）、`site/app.js`（导入 / 同步）、`site/index.html`（`#import`）、`site/style.css`、两个 i18n 文件、`site/sw.js`（v19）；新增 `tests/import-test.mjs`；README。
+- 验证：
+  - import-test 18/18：用 page.route 模拟官方接口，测了整段文字解析、匹配、未知 id 提示、全部收藏、同步增删、手动取消被保留、同步失败不改收藏、取消同步、?id= 链接、英文界面。
+  - offline-test 18/18，map-test 25/25。
+  - 用户给的真实分享链接：在本地页面的真实浏览器里通过官方接口读到 23 场，全部匹配（CORS 正常）。
+  - 线上验证见提交后的检查。真机未验证。
+- 下一步：
+  - 官方接口没有文档，结构变化时导入会显示“读取失败”，不会影响其他功能；如果出问题，去看官网 `_astro/ScheduleComponent.*.js` 找新的接口地址。
+  - 可选：支持同时关联多个朋友的分享，并在时间轴上标出朋友的选择。
