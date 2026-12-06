@@ -194,5 +194,8 @@
   "dirs": "N,NE,E,SE,S,SW,W,NW",
   "rasterBtn": "Official map",
   "rasterToggle": "Switch between the official map image and the simplified base map (image is a local preview only)",
-  "mapSrcHd": "Map: official Wonderfruit festival map (local preview, not published)"
+  "mapSrcHd": "Map: official Wonderfruit festival map (local preview, not published)",
+  "locRelC": "By your phone's heading the stage is {rel} (compass is approximate; metal and vehicles skew it)",
+  "locRelG": "By your walking direction the stage is {rel}",
+  "rels": "straight ahead,ahead on your right,to your right,behind you on the right,behind you,behind you on the left,to your left,ahead on your left"
 }

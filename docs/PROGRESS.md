@@ -483,3 +483,24 @@
   - 如果拿到官方地图再分发许可，就发布 data/hd（约 7.6 MB，可以考虑做成“下载高清地图”的可选项）。
   - 如果官方公开场内步道数据，或现场核实了步道，再考虑画步行路线。
 - 上线核对（提交 691463a 之后）：线上 sw.js 已是 v20。`/data/hd/index.json` 被 Pages 回退成 HTML，前端和 SW 按 content-type 判断后忽略，不显示原图层。线上 offline-test 18/18，下载 2.9 MB。
+
+## 2026-12-06 · 第 21 轮：定位朝向箭头、筛选栏吸顶
+
+- 决定：
+  - **朝向来源**：优先用罗盘。iOS 用 `webkitCompassHeading`，在点“我的位置”时调用 `DeviceOrientationEvent.requestPermission()`，这样权限弹窗由用户点按触发。Chrome/Android 用 `deviceorientationabsolute`，heading = 360 − alpha，并加上屏幕旋转角。没有罗盘时，用 GPS 行进方向（`coords.heading`，速度 ≥ 0.7 m/s）。罗盘 3 秒内有读数时优先用罗盘；停下来后 GPS 方向就隐藏。
+  - 新版 Chromium 也有 `requestPermission()`，但会返回 `'prompt'`，所以不再按返回值决定是否监听：总是挂监听，没有权限时事件本来就不会触发。
+  - 蓝点上画一个半透明光束和三角箭头，随朝向旋转。地图是正北朝上，旋转角就是方位角。
+  - 选中舞台后多一行相对方位，例如“按手机朝向：舞台在你右前方（罗盘仅供参考…）”，或“按你行走的方向：…”，分 8 个方位。只有相对方位所在的格变化时才重画文字，旋转本身每帧最多更新一次。
+  - **筛选栏吸顶**：`.filters`（搜索、类别、两个勾选项）用 `position: sticky`，`top` 取 `--hdr`。`--hdr` 由 ResizeObserver 跟随标题栏高度变化（字体、语言、slim 状态都会改变高度）。真正吸住后加 `.stuck`，显示半透明模糊背景和阴影。吸住前后高度不变：分隔线用 box-shadow，不用 border，避免内容跳动。
+- 文件：`site/map.js`（hdg 模块、medot 里的 `.hdg`、locbar 相对方位）、`site/app.js`（stickyFilters）、`site/style.css`、两个 i18n 文件（locRelC、locRelG、rels）、`site/sw.js`（v21）、`tests/map-test.mjs`（朝向和吸顶测试）、README。
+- 验证：
+  - map-test 51/51，**模拟**项：
+    - 合成 deviceorientationabsolute 事件：朝东时箭头 rotate(90)，舞台“正前方”；转向北后变“右侧”。
+    - 桩 GPS 向南走（heading 180，速度 1.2）：箭头朝南，“按你行走的方向：舞台在你左侧”。
+    - 日程页滚动 1500px 后，筛选栏贴在标题栏下沿（间隙 0），搜索框仍可输入。
+  - offline-test 19/19（本地有 hd），import-test 18/18。
+  - 吸顶栏在浅色和深色下截图目视正常。
+  - **真机未验证**：iOS 的“运动与方向”权限弹窗、真实罗盘的方向和偏差（包括横屏）、Android 的 absolute 事件，都要用真机或到现场测。
+- 下一步：
+  - 现场或真机核对罗盘方向（可以对着已知方向的舞台验证）。
+  - 如果吸顶栏在小屏手机上占的高度太多，可以考虑吸住时把两个勾选项收进一个“筛选”按钮。

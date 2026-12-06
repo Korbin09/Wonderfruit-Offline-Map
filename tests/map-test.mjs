@@ -80,7 +80,7 @@ const newPage = async (time, favs = [], mutate, opts = {}) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'zh-CN', serviceWorkers: 'block',
     ...(opts.geo ? { geolocation: opts.geo, permissions: ['geolocation'] } : {}) });
   if (!opts.hd) await ctx.route('**/data/hd/**', r => r.fulfill({ status: 404, body: 'not found' }));
-  if (opts.geoInit) await ctx.addInitScript(opts.geoInit);
+  if (opts.geoInit) await ctx.addInitScript(opts.geoInit, opts.geoArg);
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', e => page.errors.push(String(e)));
@@ -276,6 +276,18 @@ await page.context().close();
   await page.waitForFunction(t => !document.querySelector('.locbar').textContent.includes(t), String(shownD));
   const shownD2 = +((await locText(page)).match(/直线 (\d+) m/) || [])[1];
   check('location (sim): updates while walking', Math.abs(shownD2 - d1 * .4) <= 10, `${shownD} m → ${shownD2} m`);
+  // heading arrow from the compass (simulated deviceorientation events; stage is due east)
+  const orient = alpha => page.evaluate(a => {
+    const type = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+    dispatchEvent(new DeviceOrientationEvent(type, { alpha: a, beta: 0, gamma: 0, absolute: true }));
+  }, alpha);
+  await orient(270); // phone facing east
+  await page.waitForFunction(() => document.querySelector('.locrel'));
+  const hd1 = await page.$eval('.medot .hdg', g => [g.hasAttribute('hidden'), g.getAttribute('transform')]);
+  check('heading (sim compass): arrow on the dot points east, stage "正前方"', !hd1[0] && hd1[1] === 'rotate(90.0)' && (await locText(page)).includes('舞台在你正前方'), hd1.join(' '));
+  await orient(0); // facing north → stage on the right
+  await page.waitForFunction(() => document.querySelector('.locrel')?.textContent.includes('右侧'));
+  check('heading (sim compass): turning updates arrow and "右侧"', await page.$eval('.medot .hdg', g => g.getAttribute('transform')) === 'rotate(0.0)');
   await page.screenshot({ path: path.join(OUT, 'f-location.png') });
   await page.context().setGeolocation({ ...mid, accuracy: 250 });
   await page.waitForFunction(() => document.querySelector('.locbar').textContent.includes('精度较差'));
@@ -286,6 +298,22 @@ await page.context().close();
   await page.click('.locbar .linkbtn');
   check('location: "停止定位" hides the bar and the dot', await page.locator('.locbar[hidden]').count() === 1 && !(await meShown(page)));
   check('no page errors (6a)', !page.errors.length, page.errors.join('; '));
+  await page.context().close();
+
+  // heading from GPS course while walking (no compass): walking south, stage due east → on your left
+  page = await newPage(tBefore, [], null, { geoArg: [OD.lat, OD.lon], geoInit: ([lat, lon]) => {
+    Object.defineProperty(navigator, 'geolocation', { value: {
+      watchPosition: ok => { setTimeout(() => ok({ coords: { latitude: lat, longitude: lon, accuracy: 10, heading: 180, speed: 1.2 }, timestamp: Date.now() }), 50); return 1; },
+      clearWatch() {}, getCurrentPosition() {} } });
+  } });
+  await page.click('#tab-map');
+  await page.waitForSelector('.mapbox svg');
+  await page.click('.locbtn');
+  await page.evaluate(id => location.replace('#map/' + id), fsId);
+  await page.waitForFunction(() => document.querySelector('.locrel'));
+  check('heading (sim GPS course): arrow south, "按你行走的方向…左侧"', await page.$eval('.medot .hdg', g => g.getAttribute('transform')) === 'rotate(180.0)'
+    && (await locText(page)).includes('按你行走的方向：舞台在你左侧'), (await page.textContent('.locrel')));
+  check('no page errors (6e)', !page.errors.length, page.errors.join('; '));
   await page.context().close();
 
   // permission denied (no grant in this context → Chromium denies)
@@ -317,6 +345,19 @@ await page.context().close();
   lt = await locText(page);
   check('location no signal: "暂时无法定位…仍在重试", map still usable', lt.includes('暂时无法定位') && await page.locator('.mk').count() > 10 && !(await meShown(page)), lt.slice(0, 40));
   check('no page errors (6c)', !page.errors.length, page.errors.join('; '));
+  await page.context().close();
+
+  // sticky filter bar on the timetable
+  page = await newPage(tBefore);
+  await page.waitForSelector('#timeline .card');
+  const before = await page.$eval('.filters', f => f.classList.contains('stuck'));
+  await page.mouse.wheel(0, 1500); await page.waitForTimeout(300);
+  const st = await page.evaluate(() => { const f = document.querySelector('.filters').getBoundingClientRect(), t = document.querySelector('.top').getBoundingClientRect();
+    return { gap: Math.abs(f.top - t.bottom), stuck: document.querySelector('.filters').classList.contains('stuck'), y: scrollY }; });
+  await page.fill('#q', 'yoga');
+  check('timetable: filter bar sticks under the header while scrolling (search usable)', !before && st.stuck && st.gap < 1 && st.y > 500
+    && await page.$eval('.filters', f => f.getBoundingClientRect().top >= 0), JSON.stringify(st));
+  check('no page errors (6f)', !page.errors.length, page.errors.join('; '));
   await page.context().close();
 
   // optional local-preview raster (only when scripts/sitemap/warp-raster.py has been run locally)

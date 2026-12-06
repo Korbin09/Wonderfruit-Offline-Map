@@ -217,7 +217,10 @@ function buildSvg() {
   const me = sv('g', { class: 'me', hidden: '' },
     sv('circle', { class: 'acc', r: 0, 'vector-effect': 'non-scaling-stroke' }),
     sv('line', { class: 'beeline', 'vector-effect': 'non-scaling-stroke' }),
-    sv('g', { class: 'medot' }, sv('circle', { class: 'halo', r: 11 }), sv('circle', { r: 6 })));
+    sv('g', { class: 'medot' },
+      // heading: a soft beam + arrow tip, rotated to the phone's compass / walking direction
+      sv('g', { class: 'hdg', hidden: '' }, sv('path', { class: 'beam', d: 'M0 0L-16-36A40 40 0 0 1 16-36Z' }), sv('path', { class: 'tip', d: 'M0-23L-7-12H7Z' })),
+      sv('circle', { class: 'halo', r: 11 }), sv('circle', { r: 6 })));
   const hd = mapState.hd && hdLayer();
   svg.classList.toggle('raster', rasterOn());
   svg.append(g, ...(hd ? [hd] : []), polys, names, pois, routeLine, marks, me);
@@ -599,7 +602,56 @@ function facilityKey() {
 // illustrated; OSM only has a few farm tracks), so we only show direction + straight-line distance.
 // Everything here is optional: denial, no signal or being off site never affect the map or timetable.
 const geoOK = () => 'geolocation' in navigator && window.isSecureContext !== false;
+// ---------- heading (direction arrow) ----------
+// Compass first: iOS gives webkitCompassHeading (needs a permission prompt from a tap),
+// Chrome/Android gives deviceorientationabsolute (alpha counter-clockwise from north).
+// Without a compass, the GPS course is used while walking (speed ≥ 0.7 m/s).
+const hdg = { deg: null, src: '', at: 0, on: false, raf: 0, key: '' };
+const ORIENT = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+function onOrient(e) {
+  let d = null;
+  if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) d = e.webkitCompassHeading;
+  else if (e.absolute && e.alpha != null) d = 360 - e.alpha;
+  if (d == null || isNaN(d)) return;
+  setHeading(d + (screen.orientation?.angle ?? window.orientation ?? 0), 'compass');
+}
+function startCompass() { // must run inside the tap handler (iOS permission)
+  if (hdg.on || !window.DeviceOrientationEvent) return;
+  hdg.on = true;
+  // Always listen (no events arrive without permission); iOS additionally needs the prompt.
+  // Recent Chrome also has requestPermission() but may answer 'prompt', so don't gate on it.
+  addEventListener(ORIENT, onOrient);
+  const P = DeviceOrientationEvent.requestPermission;
+  if (typeof P === 'function') P.call(DeviceOrientationEvent).catch(() => {});
+}
+function stopCompass() {
+  removeEventListener(ORIENT, onOrient);
+  Object.assign(hdg, { on: false, deg: null, src: '', key: '' });
+}
+function setHeading(d, src) {
+  if (src === 'gps' && hdg.src === 'compass' && Date.now() - hdg.at < 3000) return; // compass wins while it's alive
+  hdg.deg = ((d % 360) + 360) % 360; hdg.src = src; hdg.at = Date.now();
+  if (!hdg.raf) hdg.raf = requestAnimationFrame(() => { hdg.raf = 0; drawHeading(); });
+}
+function drawHeading() {
+  const g = mapState.svg?.querySelector('.medot .hdg');
+  if (g) {
+    g.toggleAttribute('hidden', hdg.deg == null);
+    if (hdg.deg != null) g.setAttribute('transform', `rotate(${hdg.deg.toFixed(1)})`);
+  }
+  if (relKey() !== hdg.key) updateLoc(); // only re-render the text when "ahead / left / …" changes
+}
+function relTo() { // stage bearing relative to the heading, 8 buckets (0 = straight ahead), or null
+  const f = loc.fix, v = mapState.sel && state.data.venues[mapState.sel];
+  if (hdg.deg == null || !f || !v?.geo || !onSite()) return null;
+  const [x, y] = projection().P(f.lat, f.lon), [vx, vy] = projection().P(v.lat, v.lon);
+  const b = Math.atan2(vx - x, -(vy - y)) * 180 / Math.PI;
+  return Math.round((((b - hdg.deg) % 360) + 360) % 360 / 45) % 8;
+}
+const relKey = () => { const r = relTo(); return r == null ? '' : hdg.src + r; };
+
 function locate() {
+  startCompass();
   if (loc.id != null) { if (loc.fix && onSite()) centreOnMe(); return; }
   if (!geoOK()) { loc.err = 'unsupported'; updateLoc(); return; }
   loc.err = ''; loc.first = true;
@@ -607,6 +659,8 @@ function locate() {
     const c = p.coords;
     loc.fix = { lat: c.latitude, lon: c.longitude, acc: Math.max(1, c.accuracy || 0), at: Date.now() };
     loc.err = '';
+    if (c.heading != null && !isNaN(c.heading) && c.speed >= .7) setHeading(c.heading, 'gps');
+    else if (hdg.src === 'gps') hdg.deg = null; // stopped walking and no compass
     if (loc.first) { loc.first = false; if (onSite()) centreOnMe(); }
     updateLoc();
   }, e => {
@@ -618,6 +672,7 @@ function locate() {
 function stopLoc(keepErr) {
   if (loc.id != null) navigator.geolocation.clearWatch(loc.id);
   loc.id = null; loc.fix = null;
+  stopCompass();
   if (!keepErr) loc.err = '';
   updateLoc();
 }
@@ -634,6 +689,7 @@ function centreOnMe() {
 const fmtDist = m => m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`;
 function updateLoc() {
   const el = loc.el, svg = mapState.svg, me = svg?.querySelector('.me');
+  hdg.key = relKey();
   svg?.closest('.mapbox')?.querySelector('.locbtn')?.classList.toggle('on', loc.id != null);
   const f = loc.fix, here = f && onSite();
   if (me) {
@@ -644,6 +700,9 @@ function updateLoc() {
       acc.setAttribute('cx', x); acc.setAttribute('cy', y); acc.setAttribute('r', Math.min(f.acc, 2000));
       const dot = me.querySelector('.medot');
       dot.dataset.x = x; dot.dataset.y = y; dot.classList.toggle('poor', f.acc > 100);
+      const hg = dot.querySelector('.hdg');
+      hg.toggleAttribute('hidden', hdg.deg == null);
+      if (hdg.deg != null) hg.setAttribute('transform', `rotate(${hdg.deg.toFixed(1)})`);
       const v = mapState.sel && state.data.venues[mapState.sel], line = me.querySelector('.beeline');
       line.toggleAttribute('hidden', !v?.geo);
       if (v?.geo) { const [vx, vy] = projection().P(v.lat, v.lon); line.setAttribute('x1', x); line.setAttribute('y1', y); line.setAttribute('x2', vx); line.setAttribute('y2', vy); }
@@ -672,6 +731,9 @@ function updateLoc() {
       const nm = shortName(v.name) || v.name;
       lines.push(h('p', { class: 'locto' }, d <= Math.max(25, f.acc) ? T('locNear', { v: nm })
         : T('locTo', { v: nm, d: fmtDist(d), dir: T('dirs').split(',')[Math.round(deg / 45) % 8], deg })));
+      const r = relTo();
+      if (r != null && d > Math.max(25, f.acc)) lines.push(h('p', { class: 'locrel' },
+        T(hdg.src === 'gps' ? 'locRelG' : 'locRelC', { rel: T('rels').split(',')[r] })));
     } else lines.push(h('p', { class: 'muted' }, T('locPick')));
     lines.push(h('p', { class: 'muted small' }, T('locLine')));
   }

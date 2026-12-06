@@ -487,6 +487,20 @@ function sizeGrid() {
   g.style.height = Math.max(340, Math.min(tabs.top, innerHeight) - docTop - 10) + 'px';
 }
 
+// The filter bar (search, categories, toggles) sticks right under the sticky header.
+// --hdr follows the header's height (it changes with fonts, language and the slim
+// map/detail header); .stuck adds the bar look only once it is actually pinned.
+function stickyFilters() {
+  const top = $('.top'), bar = $('.filters'), root = document.documentElement;
+  const setH = () => root.style.setProperty('--hdr', top.getBoundingClientRect().height + 'px');
+  if (window.ResizeObserver) new ResizeObserver(setH).observe(top);
+  setH();
+  let raf = 0;
+  const check = () => { raf = 0; bar.classList.toggle('stuck', !$('#list-view').hidden && bar.getBoundingClientRect().top <= top.getBoundingClientRect().bottom + .5 && scrollY > 0); };
+  addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(check); }, { passive: true });
+  addEventListener('resize', check);
+}
+
 function renderList() {
   const q = state.q.trim(), grid = state.mode === 'grid' && !q;
   const items = filtered(grid);
@@ -714,6 +728,7 @@ async function boot() {
   $('#lang').onclick = async () => { await loadLang(state.lang === 'zh' ? 'en' : 'zh'); mapState.svg = null; renderChrome(); renderList(); route(); };
   $('#q').oninput = e => { state.q = e.target.value; renderList(); };
   addEventListener('resize', sizeGrid);
+  stickyFilters();
   document.fonts?.ready.then(sizeGrid); // web font changes the height of everything above the grid
   $('#hours').onchange = e => { state.hours = e.target.checked; LS.set('hours', state.hours); renderVenues(); renderList(); };
   $('#favs').onchange = e => { state.favsOnly = e.target.checked; renderList(); };
